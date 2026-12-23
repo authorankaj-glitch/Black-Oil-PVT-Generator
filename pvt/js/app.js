@@ -189,6 +189,7 @@
 
   /* ---------------- rendering ---------------- */
   var model = null, charts = {};
+  var coWithdrawn = false;   /* a loaded case asked for the withdrawn McCain co */
   var barrel = null, phase = null, envelope = null, cursorP = null, playTimer = null;
 
   function tile(parent, label, value, unit, hero) {
@@ -251,6 +252,10 @@
       var n = regression.data.rows.length + (regression.data.pb ? 1 : 0) + (regression.data.muod ? 1 : 0);
       qc.appendChild(notice('info', 'i', 'These tables are tuned to ' + n + ' laboratory value' +
         (n === 1 ? '' : 's') + ' - the Lab data & tuning tab shows the multipliers and the fit.'));
+    }
+    if (coWithdrawn) {
+      qc.appendChild(notice('warn', '!', 'This case used McCain et al. (1988) compressibility, which has been withdrawn. ' +
+        'Vasquez & Beggs is used instead, so Bo and co above the bubble point differ from the saved results.'));
     }
     if (!model.warnings.length) {
       qc.appendChild(notice('ok', '✓', 'All inputs lie inside the published range of the selected correlations, and the generated tables pass the monotonicity checks a simulator applies.'));
@@ -542,10 +547,35 @@
     });
     /* the envelope chooser sits under the card title */
     if (envBar) pHost.insertBefore(envBar, pHost.children[1] || null);
+    if (window.PVTPhase3D && EM) pHost.appendChild(link3D());
 
     var keep = cursorP !== null && cursorP >= r.lo && cursorP <= r.hi ? cursorP
       : (model.psat > 0 ? model.psat : r.hi);
     setCursor(keep);
+  }
+
+  /* The 3D diagram lives on the EOS study tab, which has its own fluid. */
+  function link3D() {
+    var box = document.createElement('div'); box.className = 'p3-link';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'View in 3D';
+    var h = document.createElement('p'); h.className = 'hint';
+    h.textContent = 'Opens the EOS study. The 3D diagram is for the fluid chosen there, which can differ from this case.';
+    b.addEventListener('click', function () {
+      $('tab-eos').click();
+      /* the diagram is computed after the tab draws, and drawn again when the envelope arrives */
+      var tries = 0, seen = 0;
+      (function find() {
+        if ($('panel-eos').hidden) return;
+        var head = document.querySelector('#eosBody .p3-head');
+        if (head && document.querySelector('#eosBody .p3')) {
+          head.scrollIntoView({ block: 'start' });
+          if (++seen > 3) return;
+        }
+        if (++tries < 150) setTimeout(find, 200);
+      })();
+    });
+    box.appendChild(b); box.appendChild(h);
+    return box;
   }
 
   function togglePlay() {
@@ -986,7 +1016,7 @@
                       muou: 'cMuou', z: 'cZ', pcrit: 'cPcrit', mug: 'cMug' };
   var CORR_NAMES = {
     standing: 'Standing', vasquezBeggs: 'Vasquez-Beggs', glaso: 'Glaso', alMarhoun: 'Al-Marhoun',
-    petroskyFarshad: 'Petrosky-Farshad', lasater: 'Lasater', mccain: 'McCain',
+    petroskyFarshad: 'Petrosky-Farshad', lasater: 'Lasater',
     beggsRobinson: 'Beggs-Robinson', beal: 'Beal', ngEgbogah: 'Ng-Egbogah',
     chewConnally: 'Chew-Connally', none: 'Constant above Pb', dak: 'Dranchuk-Abou-Kassem',
     hallYarborough: 'Hall-Yarborough', beggsBrill: 'Beggs-Brill', sutton: 'Sutton',
@@ -1720,7 +1750,7 @@
     return { name: $('projectName').value, fluid: fluid, units: units, labMode: labMode,
              inputs: inputs, lab: lab, samples: samples,
              reports: { list: reports.list, pick: reports.pick, envSource: envSource },
-             recovery: recInputs };
+             recovery: recInputs, eos: eosState };
   }
 
   function projectSay(text) { $('projectStatus').textContent = text; }
@@ -1758,6 +1788,7 @@
         localStorage.setItem('pvt.envSource', JSON.stringify(p.reports.envSource || { oil: null, gas: null }));
         localStorage.setItem('pvt.projectName', p.name);
         localStorage.setItem('pvt.recovery', JSON.stringify(p.recovery || { oil: {}, gas: {} }));
+        if (p.eos) localStorage.setItem('pvt.eos', JSON.stringify(p.eos)); else localStorage.removeItem('pvt.eos');
       } catch (e) {
         projectSay('This browser blocks the storage the page needs to open a project.');
         return;
@@ -2595,7 +2626,7 @@
    * PVT reports: raw laboratory tests, QC, corrections, finalised data
    * ================================================================ */
 
-  var Rep = window.PVTReports, GRep = window.PVTGasReports, Mud = window.PVTMud, Rec = window.PVTRecovery, Cmp = window.PVTCompare;
+  var Rep = window.PVTReports, GRep = window.PVTGasReports, Mud = window.PVTMud, Rec = window.PVTRecovery, Cmp = window.PVTCompare, EM = window.PVTEosModel;
   var reports = { list: [], pick: null };
   /* the module that owns a report: oil (reports.js) or gas (gas-reports.js) */
   function repApi(rep) { return rep && rep.fluid === 'gas' && GRep ? GRep : Rep; }
@@ -4037,7 +4068,8 @@
     });
     if (o.gasKind) $('gasKind').value = o.gasKind;
     if (o.corr) {
-      $('cPb').value = o.corr.pb; $('cBo').value = o.corr.bo; $('cCo').value = o.corr.co;
+      $('cPb').value = o.corr.pb; $('cBo').value = o.corr.bo; $('cCo').value = o.corr.co === 'mccain' ? 'vasquezBeggs' : o.corr.co;
+      coWithdrawn = o.corr.co === 'mccain';
       $('cMuod').value = o.corr.muod; $('cMuob').value = o.corr.muob; $('cMuou').value = o.corr.muou;
       $('cPcrit').value = o.corr.pcrit; $('cInert').value = o.corr.inertCorr;
       $('cZ').value = o.corr.z; $('cMug').value = o.corr.mug;
@@ -4154,6 +4186,7 @@
     renderSampleList();
     renderReportList();
     recompute();
+    renderEos();
   }
 
   /* ---------------- tabs ---------------- */
@@ -4173,6 +4206,7 @@
         if (model && cursorP !== null) setCursor(cursorP, 'tab');
         if (t.id === 'tab-recovery' && recDirty) renderRecovery();
         if (t.id === 'tab-samplecmp') renderSampleCmp();
+        if (t.id === 'tab-eos') renderEos();
         if (t.id === 'tab-export' && model) renderReportOutline();
       });
     });
@@ -4868,6 +4902,462 @@
     }
   }
 
+
+  /* ================================================================
+   * EOS study (optional): characterise, simulate, regress, publish
+   * ================================================================ */
+  var eosState = (function () {
+    var o = null;
+    try { o = JSON.parse(localStorage.getItem('pvt.eos')); } catch (e) { o = null; }
+    o = o && typeof o === 'object' ? o : {};
+    return { source: typeof o.source === 'string' ? o.source : '', text: typeof o.text === 'string' ? o.text : '',
+             opts: o.opts && typeof o.opts === 'object' ? o.opts : {}, tune: o.tune && typeof o.tune === 'object' ? o.tune : null,
+             params: Array.isArray(o.params) ? o.params : null, fit: o.fit || null, tuneSig: typeof o.tuneSig === 'string' ? o.tuneSig : '' };
+  })();
+  var eosCache = { key: null };    /* rebuilt whenever the fluid, options or tune change */
+  function persistEos() { try { localStorage.setItem('pvt.eos', JSON.stringify(eosState)); } catch (e) { /* ignore */ } }
+
+  /* A report as an EOS fluid: its composition (C7+ as the plus fraction) and lab data. */
+  function eosFluidFromReport(rep) {
+    var comp = repApi(rep).eosComposition(rep);
+    if (!comp) return null;
+    var q = reportQc(rep), fin = q.final || {}, f = fin.fluid || {};
+    var rows = comp.rows.map(function (r) { return { c: r.c === 'C7+' ? 'C7+' : r.c, z: r.z, mw: r.c === 'C7+' ? comp.mw7 : null, sg: r.c === 'C7+' ? comp.sg7 : null }; });
+    var lab = {};
+    if (fin.pb) lab.psat = fin.pb;
+    if (rep.cce && rep.cce.rows) lab.cce = rep.cce.rows.filter(function (r) { return r.use !== false && r.p > 0 && r.v > 0; }).map(function (r) { return { p: r.p, relV: r.v }; });
+    if (rep.dl && rep.dl.rows) lab.dl = rep.dl.rows.filter(function (r) { return r.use !== false && r.p > 15 && (r.rs > 0 || r.bo > 0); }).map(function (r) { return { p: r.p, rsd: r.rs, bod: r.bo }; });
+    if (rep.visc && rep.visc.rows) lab.visc = rep.visc.rows.filter(function (r) { return r.use !== false && r.p > 0 && r.muo > 0; }).map(function (r) { return { p: r.p, muo: r.muo }; });
+    var t = rep.sep && rep.sep.tests ? rep.sep.tests[rep.sep.pick || 0] : null, stages = [];
+    if (t && t.stages) t.stages.forEach(function (s) { if (s.p > 15 && s.t !== null && s.t !== undefined) stages.push([s.p, s.t]); });
+    if (t) { var gor = 0; (t.stages || []).forEach(function (s) { if (s.gor > 0) gor += s.gor; }); lab.sep = { gor: gor || null, bo: t.bofb || null, api: t.api || null }; }
+    return { name: rep.name, type: rep.fluid === 'gas' ? 'gas' : 'oil', tempF: f.tempF || rep.tempF, pRes: rep.sampling ? rep.sampling.pRes : null,
+             sep: stages.length ? { stages: stages.filter(function (s) { return s[0] > 20; }) } : null, rows: rows, lab: lab };
+  }
+  /* Accepted reports with a usable composition, best first: QC, then tests on file. */
+  function eosReportChoices() {
+    var rank = { pass: 0, warn: 1, na: 2, fail: 3 };
+    return reports.list.filter(function (r) { return r.final && repApi(r).eosComposition(r); }).map(function (r) {
+      var q = reportQc(r), tests = ['cce', 'dl', 'visc'].filter(function (k) { return r[k] && r[k].rows && r[k].rows.length; }).length;
+      return { rep: r, status: q.status, score: (rank[q.status] === undefined ? 2 : rank[q.status]) * 10 - tests };
+    }).sort(function (a, b) { return a.score - b.score; });
+  }
+  function eosCompText(f) {
+    return f.rows.map(function (r) { return [r.c, r.z].concat(r.mw ? [r.mw, r.sg] : []).join(', '); }).join('\n');
+  }
+  function eosParseText(t) {
+    var rows = [], ignored = [];
+    String(t || '').split(/\r?\n/).forEach(function (line) {
+      if (!line.trim()) return;
+      var c = line.split(/[,;\t]+/).map(function (x) { return x.trim(); });
+      if (!c[0] || !EM.parseName(c[0]) || !isFinite(parseFloat(c[1]))) { ignored.push(line.trim()); return; }
+      rows.push({ c: c[0], z: parseFloat(c[1]), mw: c[2] ? parseFloat(c[2]) : null, sg: c[3] ? parseFloat(c[3]) : null });
+    });
+    return { rows: rows, ignored: ignored };
+  }
+  /* The fluid the study works on: the chosen source, with the edited composition. */
+  function eosFluid() {
+    var src = eosState.source, f = null;
+    if (/^syn:/.test(src)) f = EM.synthetic(src.slice(4));
+    else if (/^rep:/.test(src)) { var r = repById(src.slice(4)); f = r ? eosFluidFromReport(r) : null; }
+    if (!f) {
+      var ch = eosReportChoices();
+      if (ch.length) { eosState.source = 'rep:' + ch[0].rep.id; f = eosFluidFromReport(ch[0].rep); }
+      else { eosState.source = 'syn:blackOil'; f = EM.synthetic('blackOil'); }
+      /* the edit and the tune belonged to the fluid that is gone */
+      if (src) { eosState.text = ''; eosState.tune = null; eosState.fit = null; }
+    }
+    f.ignored = [];
+    if (eosState.text) { var p = eosParseText(eosState.text); if (p.rows.length) f.rows = p.rows; f.ignored = p.ignored; }
+    return f;
+  }
+
+  function renderEos() {
+    var host = $('eosBody');
+    if (!host || !EM || $('panel-eos').hidden) return;
+    host.textContent = '';
+    var f = eosFluid();
+    /* step 1: source and composition */
+    var s1 = eosStep(host, 1, 'Fluid and composition', 'The best accepted PVT report with a composition is chosen by default; the synthetic fluids carry synthetic laboratory data for trying the study out.');
+    var sel = document.createElement('select'); sel.style.maxWidth = '460px';
+    var opts = [];
+    eosReportChoices().forEach(function (c, i) { opts.push(['rep:' + c.rep.id, (i === 0 ? '★ ' : '') + c.rep.name + ' (QC ' + c.status + (i === 0 ? ', best' : '') + ')']); });
+    opts.push(['syn:blackOil', 'Synthetic black oil (synthetic lab data)'], ['syn:volatile', 'Synthetic volatile oil (synthetic lab data)'], ['syn:condensate', 'Synthetic gas condensate (synthetic lab data)']);
+    opts.forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+    sel.value = eosState.source;
+    sel.addEventListener('change', function () { eosState.source = sel.value; eosState.text = ''; eosState.tune = null; eosState.fit = null; persistEos(); renderEos(); });
+    s1.appendChild(labelled('Study fluid', sel));
+    if (/^syn:/.test(eosState.source)) s1.appendChild(notice('warn', '!', 'Synthetic fluid: its laboratory data were generated for testing the study, not measured.'));
+    var row = document.createElement('div'); row.className = 'eos-two';
+    var ta = document.createElement('textarea'); ta.className = 'eos-comp'; ta.rows = 12; ta.spellcheck = false;
+    ta.value = eosState.text || eosCompText(f);
+    ta.setAttribute('aria-label', 'Composition: component, mol %, and MW, SG for the plus fraction');
+    ta.addEventListener('change', function () { eosState.text = ta.value; eosState.tune = null; eosState.fit = null; persistEos(); renderEos(); });
+    var lt = document.createElement('div');
+    var hl = document.createElement('p'); hl.className = 'hint';
+    hl.textContent = 'One component per line: name, mol %, and for the plus fraction (e.g. C20+) its MW and SG. Paste from a spreadsheet; ' +
+      'single carbon numbers C7, C8 ... are kept as measured.';
+    lt.appendChild(hl); lt.appendChild(ta);
+    if (f.ignored.length) lt.appendChild(notice('warn', '!', 'Lines not read (unknown component or no mol %): ' + f.ignored.join(' | ')));
+    var total = f.rows.reduce(function (a, r) { return a + r.z; }, 0);
+    if (Math.abs(total - 100) > 2) lt.appendChild(notice('warn', '!', 'The composition adds up to ' + total.toFixed(2) + ' mol %; it is normalised to 100.'));
+    var reset = document.createElement('button'); reset.type = 'button'; reset.className = 'ghost'; reset.textContent = 'Reset to the source composition';
+    reset.addEventListener('click', function () { eosState.text = ''; eosState.tune = null; eosState.fit = null; persistEos(); renderEos(); });
+    lt.appendChild(reset);
+    row.appendChild(lt);
+    var info = document.createElement('div');
+    var dl0 = document.createElement('dl'); dl0.className = 'readout';
+    [['Fluid type', f.type === 'gas' ? 'Gas / gas condensate' : f.type === 'volatile' ? 'Volatile oil' : 'Oil'], ['Reservoir temperature', fmt('T', f.tempF) + ' ' + label('T')],
+     ['Reservoir pressure', f.pRes ? fmt('p', f.pRes) + ' ' + label('p') : '–'],
+     ['Separator train', (f.sep && f.sep.stages ? f.sep.stages : [[114.7, 80]]).map(function (s) { return fmt('p', s[0]) + ' ' + label('p') + ' / ' + fmt('T', s[1]) + ' ' + label('T'); }).join(' → ') + ' → stock tank'],
+     ['Laboratory data', ['psat', 'cce', 'dl', 'sep', 'cvd', 'visc'].filter(function (k) { var v = f.lab[k]; return v && (!Array.isArray(v) || v.length); })
+       .map(function (k) { return { psat: 'Psat', cce: 'CCE', dl: 'DL', sep: 'separator test', cvd: 'CVD', visc: 'viscosity' }[k]; }).join(', ') || 'none']].forEach(function (q) {
+      var dt = document.createElement('dt'); dt.textContent = q[0]; var dd = document.createElement('dd'); dd.textContent = q[1]; dl0.appendChild(dt); dl0.appendChild(dd);
+    });
+    info.appendChild(dl0); row.appendChild(info);
+    s1.appendChild(row);
+
+    /* step 2: characterisation */
+    var s2 = eosStep(host, 2, 'Characterisation', 'Split the plus fraction, assign critical properties, lump, and set the interaction coefficients and volume shifts.');
+    var o = {}; for (var k in EM.DEFAULTS) o[k] = eosState.opts[k] !== undefined ? eosState.opts[k] : EM.DEFAULTS[k];
+    var set = document.createElement('div'); set.className = 'rep-settings';
+    var chg = function (key) { return function (v) { eosState.opts[key] = v; eosState.tune = null; eosState.fit = null; persistEos(); renderEos(); }; };
+    set.appendChild(eosSelect('Equation of state', o.eos, [['PR78', 'Peng-Robinson (1978)'], ['SRK', 'Soave-Redlich-Kwong']], chg('eos')));
+    set.appendChild(eosSelect('Plus-fraction splitting', o.split, [['whitson', 'Whitson gamma distribution'], ['pedersen', 'Pedersen exponential']], chg('split')));
+    set.appendChild(eosSelect('Critical properties', o.crit, [['keslerLee', 'Kesler-Lee (1976)'], ['riaziDaubert', 'Riazi-Daubert (1980)']], chg('crit')));
+    set.appendChild(eosSelect('Components after lumping', String(o.nComp), [6, 7, 8, 9, 10, 11, 12].map(function (n) { return [String(n), n + ' components']; }), function (v) { chg('nComp')(+v); }));
+    set.appendChild(eosSelect('Gamma shape α (Whitson)', String(o.alpha), [['0.5', '0.5'], ['0.75', '0.75'], ['1', '1 (exponential)'], ['1.5', '1.5'], ['2', '2']], function (v) { chg('alpha')(+v); }));
+    var bx = document.createElement('div'); bx.className = 'rep-boxes';
+    bx.appendChild(eosCheck('Volume shift (Péneloux)', o.shift, chg('shift')));
+    set.appendChild(bx);
+    s2.appendChild(set);
+    var m0 = EM.characterize(f, o);
+    if (m0.errors) { m0.errors.forEach(function (e) { s2.appendChild(notice('error', '!', e)); }); return; }
+    /* a tune is only valid for the data it was regressed to */
+    var sig = JSON.stringify([f.rows, f.tempF, f.sep, o, f.lab]);
+    if (eosState.tune && eosState.tuneSig !== sig) {
+      eosState.tune = null; eosState.fit = null; persistEos();
+      s2.appendChild(notice('info', 'i', 'The fluid or its laboratory data changed since the last regression, so the tuned parameters were dropped. Run the regression again.'));
+    }
+    var key = JSON.stringify([sig, f.pRes, eosState.tune]);
+    if (eosCache.key !== key) {
+      var t = eosState.tune ? EM.withTune(m0, eosState.tune) : null;
+      eosCache = { key: key, base: m0, sim: EM.simulate(m0), tuned: t, simT: t ? EM.simulate(t) : null };
+    }
+    var C = eosCache, M = C.tuned || C.base;
+    s2.appendChild(eosCompTable(M));
+    var cg2 = document.createElement('div'); cg2.className = 'chart-grid cmp-charts'; s2.appendChild(cg2);
+    eosSplitChart(cg2, m0, f);
+    eosBipTable(s2, M);
+
+    /* step 3: simulated lab tests */
+    var s3 = eosStep(host, 3, 'Laboratory tests simulated', eosState.tune ? 'Tuned EOS (solid) against the untuned EOS (dashed) and the laboratory data (circles).' : 'Untuned EOS (lines) against the laboratory data (circles).');
+    var sim = eosCache.simT || eosCache.sim;
+    if (sim.error) { s3.appendChild(notice('error', '!', sim.error)); return; }
+    var tiles = document.createElement('div'); tiles.className = 'tiles rep-tiles';
+    tile(tiles, sim.kind === 'bubble' ? 'Bubble point (EOS)' : 'Dew point (EOS)', fmt('p', sim.psat), label('p'), true);
+    if (f.lab.psat) tile(tiles, 'Laboratory saturation pressure', fmt('p', f.lab.psat), label('p'));
+    if (sim.kind === 'bubble') {
+      tile(tiles, 'Separator GOR', fmt('rs', sim.sep.gor), label('rs')); tile(tiles, 'Bo at Psat', sim.sep.bo ? sim.sep.bo.toFixed(4) : '–', label('bo')); tile(tiles, 'Stock-tank oil', sim.sep.api ? sim.sep.api.toFixed(1) : '–', '°API');
+    } else {
+      tile(tiles, 'Condensate-gas ratio', fmt('cgr', sim.sep.cgr), label('cgr')); tile(tiles, 'Condensate', sim.sep.api ? sim.sep.api.toFixed(1) : '–', '°API');
+      tile(tiles, 'Maximum liquid dropout (CVD)', sim.cvd ? (100 * Math.max.apply(null, sim.cvd.rows.map(function (r) { return r.dropout; }))).toFixed(1) : '–', '% of Vsat');
+    }
+    s3.appendChild(tiles);
+    var cmp0 = EM.compare(eosCache.sim, f.lab), cmpT = eosCache.simT ? EM.compare(eosCache.simT, f.lab) : null;
+    if (cmp0.items.length) s3.appendChild(eosFitTable(cmp0, cmpT));
+    else s3.appendChild(notice('info', 'i', 'No laboratory data to compare with: the simulated tests are shown on their own.'));
+    var cg3 = document.createElement('div'); cg3.className = 'chart-grid cmp-charts'; s3.appendChild(cg3);
+    eosTestCharts(cg3, eosCache.sim, eosCache.simT, f);
+    eosStudyEnvelope(cg3, f);
+    eosPhase3D(s3, f);
+
+    /* step 4: regression */
+    var s4 = eosStep(host, 4, 'Regression', 'Guided, in stages: saturation pressure (C1-heavy interaction), then volumetrics (heavy Tc, ω, volume shift with the interaction), then viscosity (heavy Vc). Untick a parameter to hold it.');
+    var use = eosState.params || Object.keys(EM.PARAMS);
+    var pb = document.createElement('div'); pb.className = 'rep-boxes'; pb.style.gridTemplateColumns = 'repeat(auto-fill, minmax(260px, 1fr))'; pb.style.display = 'grid';
+    Object.keys(EM.PARAMS).forEach(function (pk) {
+      pb.appendChild(eosCheck(EM.PARAMS[pk].label + ' (stage ' + EM.PARAMS[pk].stage + ')', use.indexOf(pk) >= 0, function (v) {
+        var u = (eosState.params || Object.keys(EM.PARAMS)).slice(), i = u.indexOf(pk);
+        if (v && i < 0) u.push(pk); if (!v && i >= 0) u.splice(i, 1);
+        eosState.params = u; persistEos();
+      }));
+    });
+    s4.appendChild(pb);
+    var bar = document.createElement('div'); bar.className = 'export-bar'; bar.style.marginTop = '8px';
+    var go = document.createElement('button'); go.type = 'button'; go.className = 'primary'; go.textContent = eosState.tune ? 'Run the regression again' : 'Run the regression';
+    var st = document.createElement('span'); st.className = 'hint'; st.setAttribute('role', 'status');
+    go.disabled = !cmp0.items.length;
+    if (!cmp0.items.length) st.textContent = 'Needs laboratory data to regress to.';
+    go.addEventListener('click', function () {
+      go.disabled = true; st.textContent = 'Regressing… (a few seconds)';
+      setTimeout(function () {
+        if (eosCache !== C) return;               /* the study changed meanwhile */
+        try {
+          var r = EM.regress(C.base, f.lab, { params: eosState.params || Object.keys(EM.PARAMS) });
+          eosState.tune = r.tune; eosState.tuneSig = sig; eosState.fit = { before: r.before.aare, after: r.after.aare, stages: r.stages.map(function (x) { return x.stage; }), atBound: r.atBound };
+          persistEos(); renderEos();
+        } catch (e) { st.textContent = 'The regression failed: ' + e.message; go.disabled = false; }
+      }, 30);
+    });
+    bar.appendChild(go);
+    if (eosState.tune) {
+      var undo = document.createElement('button'); undo.type = 'button'; undo.textContent = 'Back to the untuned EOS';
+      undo.addEventListener('click', function () { eosState.tune = null; eosState.fit = null; persistEos(); renderEos(); });
+      bar.appendChild(undo);
+    }
+    bar.appendChild(st);
+    s4.appendChild(bar);
+    if (eosState.tune) {
+      var fit = eosState.fit || {};
+      s4.appendChild(notice(fit.atBound && fit.atBound.length ? 'warn' : 'ok', fit.atBound && fit.atBound.length ? '!' : '✓',
+        'Average error ' + (fit.before !== undefined && fit.before !== null ? (100 * fit.before).toFixed(2) + ' % untuned → ' : '') + (fit.after !== undefined && fit.after !== null ? (100 * fit.after).toFixed(2) + ' % tuned' : '') +
+        (fit.stages && fit.stages.length ? ' (stages: ' + fit.stages.join(', ') + ').' : '.') +
+        (fit.atBound && fit.atBound.length ? ' At a bound: ' + fit.atBound.map(function (x) { return EM.PARAMS[x].label; }).join(', ') + ' - the characterisation or the data may need a look.' : '')));
+      var tw = document.createElement('div'); tw.className = 'table-wrap'; var tt = document.createElement('table');
+      var tb = document.createElement('tbody');
+      tt.innerHTML = '<thead><tr><th>Parameter</th><th>Tuned</th><th>Bounds</th></tr></thead>';
+      Object.keys(EM.PARAMS).forEach(function (pk) {
+        var tr = document.createElement('tr'), P = EM.PARAMS[pk];
+        [P.label, (+eosState.tune[pk]).toFixed(4), P.lo + ' – ' + P.hi].forEach(function (x) { var td = document.createElement('td'); td.textContent = x; tr.appendChild(td); });
+        tb.appendChild(tr);
+      });
+      tt.appendChild(tb); tw.appendChild(tt); s4.appendChild(tw);
+    }
+
+    /* step 5: publish */
+    var s5 = eosStep(host, 5, 'Black-oil tables and compositional decks', (eosState.tune ? 'From the tuned EOS. ' : 'From the untuned EOS - run the regression first for a defensible model. ') +
+      'Black-oil tables by Whitson & Torp: each equilibrium phase of the depletion is taken through the separator train.');
+    if (!C.bo) { try { C.bo = EM.blackOil(M, { pMax: Math.max(f.pRes || 0, sim.psat) + 1000 }); } catch (e) { C.bo = { error: e.message }; } }
+    var bo = C.bo;
+    if (bo.error) s5.appendChild(notice('error', '!', bo.error));
+    else {
+      var cg5 = document.createElement('div'); cg5.className = 'chart-grid cmp-charts'; s5.appendChild(cg5);
+      eosBlackOilCharts(cg5, bo);
+      s5.appendChild(eosBlackOilTable(bo));
+    }
+    var dbar = document.createElement('div'); dbar.className = 'export-bar'; dbar.style.marginTop = '10px';
+    var dl = function (text, name) { saveFile(name, text, function () { /* nothing */ }); };
+    var nm = (f.name || 'eos').replace(/[^\w.-]+/g, '_');
+    [['ECLIPSE black-oil tables (PVTO / PVTG)', function () { dl(EM.blackOilDeck(bo, f.name), nm + '_EOS_blackoil.INC'); }, !bo.error],
+     ['ECLIPSE E300 compositional', function () { dl(EM.deck(M, 'e300'), nm + '_E300.INC'); }, true],
+     ['tNavigator compositional', function () { dl(EM.deck(M, 'tnav'), nm + '_tNav.INC'); }, true],
+     ['CMG GEM component data', function () { dl(EM.deck(M, 'gem'), nm + '_GEM.dat'); }, true]].forEach(function (b) {
+      var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = b[0]; btn.disabled = !b[2];
+      btn.addEventListener('click', b[1]); dbar.appendChild(btn);
+    });
+    s5.appendChild(dbar);
+    s5.appendChild(notice('info', 'i', 'Using the EOS black-oil tables as the basis of the other tabs (Summary, Charts, Recovery, exports, PDF) is the next step of the EOS plan; for now they are exported from here. Check the deck keywords against your simulator version before use.'));
+  }
+
+  function eosSelect(text, value, options, onChange) {
+    var f = document.createElement('div'); f.className = 'field';
+    var lb = document.createElement('label'); lb.textContent = text;
+    var sel = document.createElement('select'); sel.id = 'eos-' + text.replace(/\W+/g, ''); lb.htmlFor = sel.id;
+    options.forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+    sel.value = value;
+    sel.addEventListener('change', function () { onChange(sel.value); });
+    f.appendChild(lb); f.appendChild(sel);
+    return f;
+  }
+  function eosCheck(text, value, onChange) {
+    var l = document.createElement('label'); l.className = 'switch';
+    var c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!value;
+    c.addEventListener('change', function () { onChange(c.checked); });
+    l.appendChild(c); l.appendChild(document.createTextNode(' ' + text));
+    return l;
+  }
+  function eosStep(host, n, title, hint) {
+    var sec = document.createElement('section'); sec.className = 'lab-step';
+    var h = document.createElement('h2'); var no = document.createElement('span'); no.className = 'step-no'; no.textContent = n;
+    h.appendChild(no); h.appendChild(document.createTextNode(title)); sec.appendChild(h);
+    if (hint) { var p = document.createElement('p'); p.className = 'hint'; p.textContent = hint; sec.appendChild(p); }
+    host.appendChild(sec);
+    return sec;
+  }
+  function labelled(text, el2) {
+    var d = document.createElement('div'); d.className = 'field wide'; d.style.maxWidth = '480px';
+    var l = document.createElement('label'); l.textContent = text; d.appendChild(l); d.appendChild(el2); return d;
+  }
+  function eosCompTable(M) {
+    var w = document.createElement('div'); w.className = 'table-wrap'; w.style.margin = '10px 0';
+    var t = document.createElement('table');
+    var hd = ['Component', 'mol %', 'MW', 'SG', 'Tc (' + label('T') + ')', 'Pc (' + label('p') + ')', 'ω', 'Vc (ft³/lbmol)', 'Volume shift', 'Members'];
+    var thead = document.createElement('thead'), tr0 = document.createElement('tr');
+    hd.forEach(function (x) { var th = document.createElement('th'); th.textContent = x; tr0.appendChild(th); }); thead.appendChild(tr0); t.appendChild(thead);
+    var tb = document.createElement('tbody');
+    M.eff.forEach(function (q) {
+      var tr = document.createElement('tr');
+      [EM.shortName(q), (100 * q.z).toFixed(3), q.m.toFixed(2), q.sg ? q.sg.toFixed(4) : '–', fmt('T', q.tc - 459.67), fmt('p', q.pc), q.w.toFixed(4), q.vc.toFixed(3), q.s.toFixed(4),
+       q.members.length > 4 ? q.members[0] + ' … ' + q.members[q.members.length - 1] + ' (' + q.members.length + ')' : q.members.join(', ')].forEach(function (x) {
+        var td = document.createElement('td'); td.textContent = x; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); w.appendChild(t); return w;
+  }
+  function eosSplitChart(cg, m, f) {
+    var meas = f.rows.map(function (r) { var p = EM.parseName(r.c); return p && p.kind !== 'light' && !(p.kind === 'plus') ? { x: p.n, y: r.z } : null; }).filter(Boolean);
+    var split = m.full.filter(function (q) { return q.fromPlus; });
+    var tot = f.rows.reduce(function (a, r) { return a + r.z; }, 0);
+    var plus = f.rows.filter(function (r) { var p = EM.parseName(r.c); return p && p.kind === 'plus'; })[0];
+    chartInto(cg, 'eos-split', { title: 'Heavy end by carbon number', subtitle: 'Measured single carbon numbers and the split of ' + (plus ? plus.c : 'the plus fraction') + ' (log scale)',
+      xLabel: 'Carbon number', yLabel: 'log₁₀ (mol %)', endLabels: false,
+      series: [{ name: 'Split of the plus fraction', slot: 2, points: split.map(function (q) { return { x: q.n, y: Math.log(100 * q.z) / Math.LN10 }; }) },
+               { name: 'Measured', slot: 1, scatter: true, points: meas.map(function (q) { return { x: q.x, y: Math.log(q.y * 100 / tot) / Math.LN10 }; }) }],
+      fmtX: function (v) { return 'C' + Math.round(v); }, fmtY: function (v) { return Number(Math.pow(10, v).toPrecision(3)) + ' mol %'; } });
+  }
+  function eosBipTable(host, M) {
+    var d = document.createElement('details'); d.className = 'lab-sampling';
+    var s = document.createElement('summary'); s.textContent = 'Binary interaction coefficients (' + M.eff.length + ' × ' + M.eff.length + ')'; d.appendChild(s);
+    var w = document.createElement('div'); w.className = 'table-wrap'; var t = document.createElement('table');
+    var tr0 = document.createElement('tr'); var th0 = document.createElement('th'); tr0.appendChild(th0);
+    M.eff.forEach(function (q) { var th = document.createElement('th'); th.textContent = EM.shortName(q); tr0.appendChild(th); });
+    var thead = document.createElement('thead'); thead.appendChild(tr0); t.appendChild(thead);
+    var tb = document.createElement('tbody');
+    M.eff.forEach(function (q, i) {
+      var tr = document.createElement('tr'); var td0 = document.createElement('td'); td0.textContent = EM.shortName(q); tr.appendChild(td0);
+      M.eff.forEach(function (q2, j) { var td = document.createElement('td'); td.textContent = j < i ? M.kijEff[i][j].toFixed(4) : ''; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); w.appendChild(t); d.appendChild(w); host.appendChild(d);
+  }
+  function eosFitTable(c0, cT) {
+    var w = document.createElement('div'); w.className = 'table-wrap'; w.style.margin = '6px 0 12px';
+    var t = document.createElement('table');
+    t.innerHTML = '<thead><tr><th>Test</th><th>Points</th><th>Average error, untuned</th>' + (cT ? '<th>Average error, tuned</th>' : '') + '</tr></thead>';
+    var tb = document.createElement('tbody');
+    Object.keys(c0.groups).forEach(function (g) {
+      var n = c0.items.filter(function (it) { return it.group === g; }).length, tr = document.createElement('tr');
+      [g, String(n), (100 * c0.groups[g]).toFixed(2) + ' %'].concat(cT ? [cT.groups[g] !== undefined ? (100 * cT.groups[g]).toFixed(2) + ' %' : '–'] : []).forEach(function (x) {
+        var td = document.createElement('td'); td.textContent = x; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); w.appendChild(t); return w;
+  }
+  function eosTestCharts(cg, s0, sT, f) {
+    var pf = function (v) { return v.toFixed(uu('p').d) + ' ' + label('p'); }, lab = f.lab || {};
+    function chart(key, title, sub, yl, getter, labRows, labKey, fy) {
+      var ser = [];
+      var mk = function (sim) { var rows = getter(sim); return rows ? rows.filter(function (r) { return r.y !== null && r.y !== undefined && isFinite(r.y); }).map(function (r) { return { x: conv('p', r.p), y: r.y }; }) : []; };
+      if (sT) { ser.push({ name: 'Tuned EOS', slot: 2, points: mk(sT) }); ser.push({ name: 'Untuned EOS', slot: 1, dashed: true, points: mk(s0) }); }
+      else ser.push({ name: 'EOS', slot: 1, points: mk(s0) });
+      if (labRows && labRows.length) ser.push({ name: 'Laboratory', slot: 8, scatter: true, points: labRows.filter(function (r) { return r[labKey] !== null && r[labKey] !== undefined; }).map(function (r) { return { x: conv('p', r.p), y: fy ? fy(r[labKey]) : r[labKey] }; }) });
+      ser.forEach(function (q) { q.points.sort(function (a, b) { return a.x - b.x; }); });
+      if (!ser.some(function (q) { return q.points.length; })) return;
+      chartInto(cg, key, { title: title, subtitle: sub, xLabel: 'Pressure (' + label('p') + ')', yLabel: yl, series: ser, endLabels: false, xUnit: label('p'),
+        onCursor: function (x) { setCursor(uu('p').inv(x), 'chart'); }, fmtX: function (v) { return v.toFixed(uu('p').d); }, fmtY: function (v) { return v.toFixed(4); } });
+    }
+    chart('eos-cce', 'CCE relative volume', 'V / Vsat at reservoir temperature', 'V / Vsat', function (s) { return s.cce.rows.map(function (r) { return { p: r.p, y: r.relV }; }); }, lab.cce, 'relV');
+    if (s0.dl) {
+      chart('eos-rsd', 'Differential liberation: Rsd', 'Gas in solution per barrel of residual oil', 'Rsd (' + label('rs') + ')',
+        function (s) { return s.dl ? s.dl.rows.map(function (r) { return { p: r.p, y: conv('rs', r.rsd) }; }) : null; }, lab.dl, 'rsd', function (v) { return conv('rs', v); });
+      chart('eos-bod', 'Differential liberation: Bod', 'Oil volume per barrel of residual oil', 'Bod (' + label('bo') + ')',
+        function (s) { return s.dl ? s.dl.rows.map(function (r) { return { p: r.p, y: r.bod }; }) : null; }, lab.dl, 'bod');
+      chart('eos-mu', 'Oil viscosity (LBC)', 'Along the differential liberation', 'μo (' + label('mu') + ')',
+        function (s) { return s.dl ? s.dl.rows.map(function (r) { return { p: r.p, y: r.muo }; }) : null; }, lab.visc, 'muo');
+    }
+    if (s0.cvd) {
+      chart('eos-drop', 'CVD liquid dropout', 'Liquid volume as a fraction of the saturation volume', 'Liquid (fraction of Vsat)',
+        function (s) { return s.cvd ? s.cvd.rows.map(function (r) { return { p: r.p, y: r.dropout }; }) : null; }, lab.cvd, 'dropout');
+      chart('eos-zg', 'CVD gas Z-factor', 'Equilibrium gas removed at each step', 'Z (–)',
+        function (s) { return s.cvd ? s.cvd.rows.map(function (r) { return { p: r.p, y: r.zGas }; }) : null; }, lab.cvd, 'zGas');
+    }
+  }
+  /* envelope: computed after the tab draws (a few hundred ms) */
+  function eosStudyEnvelope(cg, f) {
+    var C = eosCache, M = C.tuned || C.base;
+    if (C.env === undefined) {
+      var ph = document.createElement('div'); cg.appendChild(ph);
+      ph.appendChild(notice('info', 'i', 'Computing the phase envelope…'));
+      setTimeout(function () {
+        if (eosCache !== C || !ph.isConnected) return;
+        if (C.env === undefined) {
+          try { C.env = Eos.envelope(M.mix, { tMin: 0, pMax: 12000 }) || false; } catch (x) { C.env = false; }
+        }
+        var step = cg.parentNode;
+        ph.remove();
+        eosStudyEnvelope(cg, f);
+        eosPhase3D(step, f);
+      }, 30);
+      return;
+    }
+    var e = C.env;
+    if (!e) return;
+    var pts = e.bubble.concat(e.dew.slice(1)).map(function (q) { return { x: conv('T', q.t), y: conv('p', q.p) }; });
+    var ser = [{ name: 'Phase envelope', slot: 2, points: pts }];
+    if (f.pRes) ser.push({ name: 'Reservoir', slot: 8, scatter: true, points: [{ x: conv('T', f.tempF), y: conv('p', f.pRes) }] });
+    if (e.critFound !== false) ser.push({ name: 'Critical point', slot: 7, scatter: true, points: [{ x: conv('T', e.crit.t), y: conv('p', e.crit.p) }] });
+    chartInto(cg, 'eos-env', { title: 'Phase envelope', subtitle: (C.tuned ? 'Tuned' : 'Untuned') + ' EOS; the critical point sets bubble (left) against dew (right)',
+      xLabel: 'Temperature (' + label('T') + ')', yLabel: 'Pressure (' + label('p') + ')', series: ser, endLabels: false, yMinZero: true,
+      fmtX: function (v) { return v.toFixed(0) + ' ' + label('T'); }, fmtY: function (v) { return v.toFixed(uu('p').d) + ' ' + label('p'); } });
+  }
+  var eosView = {};   /* view settings of the 3D diagram, kept between redraws */
+  function eosPhase3D(host, f) {
+    var P3 = window.PVTPhase3D, C = eosCache, env = C.env, M = C.tuned || C.base;
+    if (!P3 || !env) return;                        /* called again when the envelope is ready */
+    var h = document.createElement('h3'); h.className = 'p3-head'; h.textContent = 'Phase diagram in 3D';
+    host.appendChild(h);
+    var slot = document.createElement('div'); host.appendChild(slot);
+    var show = function () {
+      slot.textContent = '';
+      if (!C.p3) { slot.appendChild(notice('warn', '!', 'The 3D diagram could not be computed for this composition.')); return; }
+      var metric = units === 'metric';
+      slot.appendChild(P3.view(C.p3, { tRes: f.tempF, state: eosView,
+        units: { t: function (v) { return conv('T', v); }, p: function (v) { return conv('p', v); }, tLabel: label('T'), pLabel: label('p'), metric: metric },
+        fmtT: function (v) { return fmt('T', v) + ' ' + label('T'); }, fmtP: function (v) { return fmt('p', v) + ' ' + label('p'); } }));
+    };
+    if (C.p3 !== undefined) { show(); return; }
+    slot.appendChild(notice('info', 'i', 'Computing the 3D phase diagram…'));
+    setTimeout(function () {
+      if (eosCache !== C || !slot.isConnected) return;
+      if (C.p3 === undefined) {
+        try { C.p3 = P3.compute(M, env, { tRes: f.tempF, pRes: f.pRes }) || null; } catch (x) { C.p3 = null; }
+      }
+      show();
+    }, 60);
+  }
+
+  function eosBlackOilCharts(cg, bo) {
+    var rows = bo.rows.slice().sort(function (a, b) { return a.p - b.p; });
+    var mk = function (k, f2) { return rows.filter(function (r) { return r[k] !== undefined && r[k] !== null && isFinite(r[k]); }).map(function (r) { return { x: conv('p', r.p), y: f2 ? f2(r[k]) : r[k] }; }); };
+    var corr = model && model.fluid === 'oil' && bo.kind === 'bubble' ? model.oil : null;
+    var c = function (k, kind) { return corr ? corr.map(function (r) { return { x: conv('p', r.p), y: kind ? conv(kind, r[k]) : r[k] }; }) : []; };
+    var defs = bo.kind === 'bubble'
+      ? [['eos-bo-rs', 'Rs from the EOS', 'Solution GOR through the separator train', 'Rs (' + label('rs') + ')', mk('rs', function (v) { return conv('rs', v); }), c('rs', 'rs')],
+         ['eos-bo-bo', 'Bo from the EOS', 'Oil formation volume factor', 'Bo (' + label('bo') + ')', mk('bo'), c('bo', null)],
+         ['eos-bo-mu', 'Oil viscosity from the EOS', 'LBC', 'μo (' + label('mu') + ')', mk('muo'), c('muo', null)]]
+      : [['eos-bo-rv', 'Rv from the EOS', 'Vaporised oil-gas ratio', 'Rv (' + label('cgr') + ')', mk('rv', function (v) { return conv('cgr', v * 1e6); }), []],
+         ['eos-bo-bg', 'Bg from the EOS', 'Gas formation volume factor (separator-gas basis)', 'Bg (ft³/scf)', mk('bg'), []]];
+    if (bo.kind === 'bubble' && rows.some(function (r) { return r.rv > 1e-7; })) defs.push(['eos-bo-rv', 'Rv from the EOS', 'Volatile oil: oil carried by the gas', 'Rv (' + label('cgr') + ')', mk('rv', function (v) { return conv('cgr', v * 1e6); }), []]);
+    defs.forEach(function (d) {
+      var ser = [{ name: 'EOS (Whitson-Torp)', slot: 2, points: d[4] }];
+      if (d[5].length) ser.push({ name: 'Correlations (current case)', slot: 1, dashed: true, points: d[5] });
+      chartInto(cg, d[0], { title: d[1], subtitle: d[2], xLabel: 'Pressure (' + label('p') + ')', yLabel: d[3], series: ser, endLabels: false, xUnit: label('p'),
+        onCursor: function (x) { setCursor(uu('p').inv(x), 'chart'); }, fmtX: function (v) { return v.toFixed(uu('p').d); }, fmtY: function (v) { return v.toPrecision(5); } });
+    });
+  }
+  function eosBlackOilTable(bo) {
+    var d = document.createElement('details'); d.className = 'lab-sampling';
+    var s = document.createElement('summary'); s.textContent = 'Black-oil table from the EOS (' + bo.rows.length + ' pressures)'; d.appendChild(s);
+    var w = document.createElement('div'); w.className = 'table-wrap'; var t = document.createElement('table');
+    var cols = [['p', 'Pressure (' + label('p') + ')', function (v) { return fmt('p', v); }], ['rs', 'Rs (' + label('rs') + ')', function (v) { return fmt('rs', v); }], ['bo', 'Bo', function (v) { return v.toFixed(5); }],
+      ['muo', 'μo (' + label('mu') + ')', function (v) { return v.toFixed(4); }], ['rv', 'Rv (' + label('cgr') + ')', function (v) { return fmt('cgr', v * 1e6); }],
+      ['bg', 'Bg (ft³/scf)', function (v) { return v.toFixed(6); }], ['mug', 'μg (' + label('mu') + ')', function (v) { return v.toFixed(5); }]];
+    var tr0 = document.createElement('tr'); cols.forEach(function (c) { var th = document.createElement('th'); th.textContent = c[1]; tr0.appendChild(th); });
+    var th1 = document.createElement('th'); th1.textContent = ''; tr0.appendChild(th1);
+    var thead = document.createElement('thead'); thead.appendChild(tr0); t.appendChild(thead);
+    var tb = document.createElement('tbody');
+    bo.rows.forEach(function (r) {
+      var tr = document.createElement('tr'); if (Math.abs(r.p - bo.psat) < 1e-6) tr.className = 'is-pb';
+      cols.forEach(function (c) { var td = document.createElement('td'); var v = r[c[0]]; td.textContent = v === undefined || v === null || !isFinite(v) ? '–' : c[2](v); tr.appendChild(td); });
+      var tdn = document.createElement('td'); tdn.textContent = r.saturated ? '' : 'undersaturated'; tr.appendChild(tdn);
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); w.appendChild(t); d.appendChild(w); return d;
+  }
+
   /* ---------------- wiring ---------------- */
   function init() {
     var restored = restore(), lastPreset = '';
@@ -4942,6 +5432,7 @@
       say('info', 'A link describing this case is now in the address bar' +
         (navigator.clipboard ? ' and on your clipboard.' : '.'));
     });
+    $('cCo').addEventListener('change', function () { coWithdrawn = false; });  /* the form then recalculates */
     $('btnReset').addEventListener('click', function () {
       location.hash = '';
       try {
@@ -4954,6 +5445,9 @@
         localStorage.removeItem('pvt.labMode');
         localStorage.removeItem('pvt.projectName');
         localStorage.removeItem('pvt.report');
+        localStorage.removeItem('pvt.eos');
+        localStorage.removeItem('pvt.recovery');
+        localStorage.removeItem('pvt.envSource');
       } catch (e) { /* ignore */ }
       location.reload();
     });

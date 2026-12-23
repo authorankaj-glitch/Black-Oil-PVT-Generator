@@ -86,7 +86,7 @@
       { corr: 'bo', label: 'Oil FVF (saturated)', prop: 'boSat', stages: ['pb', 'bo'],
         list: ['standing', 'vasquezBeggs', 'glaso', 'alMarhoun', 'petroskyFarshad'] },
       { corr: 'co', label: 'Undersaturated compressibility', prop: 'boUns', stages: ['pb', 'bo', 'co'],
-        list: ['vasquezBeggs', 'petroskyFarshad', 'mccain'] },
+        list: ['vasquezBeggs', 'petroskyFarshad'] },
       { corr: 'muod', label: 'Dead-oil viscosity', prop: 'muoSat', alt: 'muod', stages: ['pb', 'muo'],
         list: ['beggsRobinson', 'beal', 'glaso', 'ngEgbogah'] },
       { corr: 'muob', label: 'Saturated oil viscosity', prop: 'muoSat', stages: ['pb', 'muo'],

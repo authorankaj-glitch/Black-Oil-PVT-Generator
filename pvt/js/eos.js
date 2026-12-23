@@ -192,16 +192,27 @@
              mw: comps.reduce(function (a, q) { return a + q.z * q.m; }, 0) };
   }
 
+  /* The two cubic equations: Peng-Robinson (1978 m for omega > 0.49, the
+     default) and Soave-Redlich-Kwong. Z^3 + ... with the volume term
+     v^2 + u b v + w b^2:  PR u = 2, w = -1;  SRK u = 1, w = 0. */
+  var EOS = {
+    PR78: { oa: 0.45724, ob: 0.07780, u: 2, w: -1,
+            m: function (w) { return w <= 0.49 ? 0.37464 + 1.54226 * w - 0.26992 * w * w
+              : 0.379642 + 1.48503 * w - 0.164423 * w * w + 0.016666 * w * w * w; } },
+    SRK: { oa: 0.42748, ob: 0.08664, u: 1, w: 0,
+           m: function (w) { return 0.480 + 1.574 * w - 0.176 * w * w; } }
+  };
+  function eosOf(mix) { return EOS[mix.eos] || EOS.PR78; }
+
   /* Temperature-dependent EOS constants, cached on the mixture. */
   function atT(mix, tR) {
     if (mix._t === tR) return mix._c;
-    var n = mix.n, a = [], b = [], aij = [];
+    var n = mix.n, a = [], b = [], aij = [], E = eosOf(mix);
     mix.comps.forEach(function (q) {
-      var m = q.w <= 0.49 ? 0.37464 + 1.54226 * q.w - 0.26992 * q.w * q.w
-        : 0.379642 + 1.48503 * q.w - 0.164423 * q.w * q.w + 0.016666 * q.w * q.w * q.w;
+      var m = E.m(q.w);
       var al = Math.pow(1 + m * (1 - Math.sqrt(tR / q.tc)), 2);
-      a.push(0.45724 * R * R * q.tc * q.tc / q.pc * al);
-      b.push(0.07780 * R * q.tc / q.pc);
+      a.push(E.oa * R * R * q.tc * q.tc / q.pc * al);
+      b.push(E.ob * R * q.tc / q.pc);
     });
     for (var i = 0; i < n; i++) {
       aij.push(new Float64Array(n));
@@ -233,11 +244,11 @@
       for (j = 0; j < n; j++) s += x[j] * C.aij[i][j];
       sa[i] = s; am += x[i] * s; bm += x[i] * C.b[i];
     }
-    var RT = R * tR, A = am * p / (RT * RT), B = bm * p / RT;
-    var roots = cubic(-(1 - B), A - 3 * B * B - 2 * B, -(A * B - B * B - B * B * B)).filter(function (z) { return z > B; });
+    var RT = R * tR, A = am * p / (RT * RT), B = bm * p / RT, E = eosOf(mix), u = E.u, w = E.w, sq = Math.sqrt(u * u - 4 * w);
+    var roots = cubic(-(1 + B - u * B), A + w * B * B - u * B - u * B * B, -(A * B + w * B * B + w * B * B * B)).filter(function (z) { return z > B; });
     if (!roots.length) roots = [B * 1.0001 + 1e-9];
     function phiOf(Z) {
-      var out = new Float64Array(n), lg = Math.log((Z + (1 + SQ2) * B) / (Z + (1 - SQ2) * B)), f = A / (2 * SQ2 * B);
+      var out = new Float64Array(n), lg = Math.log((2 * Z + B * (u + sq)) / (2 * Z + B * (u - sq))), f = A / (sq * B);
       for (var k = 0; k < n; k++) {
         out[k] = C.b[k] / bm * (Z - 1) - Math.log(Z - B) - f * (2 * sa[k] / am - C.b[k] / bm) * lg;
       }
@@ -252,7 +263,7 @@
       for (i = 0; i < n; i++) { gl += x[i] * pl[i]; gv += x[i] * pv[i]; }
       if (gl <= gv) { Z = zl; ph = pl; } else { Z = zv; ph = pv; }
     }
-    return { lnphi: ph, Z: Z, v: Z * RT / p };
+    return { lnphi: ph, Z: Z, v: Z * RT / p, bm: bm };
   }
 
   function wilson(mix, tR, p) {
@@ -358,7 +369,8 @@
   function satPressure(mix, tF, pMax) {
     var grid = logGrid(5, pMax || 12000, 40);
     var c = column(mix, tF, grid);
-    return c ? { p: c.hi, kind: c.kind, lo: c.lo } : null;
+    /* still two-phase at the limit: the saturation pressure was not found */
+    return c && !c.open ? { p: c.hi, kind: c.kind, lo: c.lo } : null;
   }
 
   function logGrid(a, b, n) {
@@ -403,7 +415,13 @@
     var crit = null;
     for (i = 1; i < cols.length; i++) {
       if (cols[i - 1].kind === 'bubble' && cols[i].kind === 'dew') {
-        crit = { t: 0.5 * (cols[i - 1].t + cols[i].t), p: 0.5 * (cols[i - 1].hi + cols[i].hi) };
+        var below = cols[i - 1], above = cols[i];
+        for (var k2 = 0; k2 < 10; k2++) {
+          var mc = column(mix, 0.5 * (below.t + above.t), grid);
+          if (!mc) break;
+          if (mc.kind === 'bubble') below = mc; else above = mc;
+        }
+        crit = { t: 0.5 * (below.t + above.t), p: 0.5 * (below.hi + above.hi) };
         break;
       }
     }
@@ -438,7 +456,8 @@
       return { q: Q.q, points: pts };
     }).filter(function (Q) { return Q.points.length >= 4; });
 
-    return { bubble: bubble, dew: dew, crit: crit, tct: tct, cricondenbar: cb, quality: quality,
+    var found = cols.some(function (c, k) { return k && cols[k - 1].kind === 'bubble' && c.kind === 'dew'; });
+    return { bubble: bubble, dew: dew, crit: crit, critFound: found, tct: tct, cricondenbar: cb, quality: quality,
              tFirst: cols[0].t, floorOpen: cols[0].floor };
   }
 
@@ -475,7 +494,7 @@
   }
 
   return {
-    LIB: LIB, mixture: mixture, splitPlus: splitPlus, lnPhi: lnPhi, stability: stability, flash: flash,
+    LIB: LIB, EOS: EOS, R: R, TZ: TZ, cubic: cubic, rachfordRice: rachfordRice, mixture: mixture, splitPlus: splitPlus, lnPhi: lnPhi, stability: stability, flash: flash,
     twoPhase: twoPhase, satPressure: satPressure, envelope: envelope, matchPb: matchPb,
     keslerLee: keslerLee, soreideTb: soreideTb
   };

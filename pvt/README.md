@@ -74,7 +74,7 @@ failing silently.
 |---|---|
 | P<sub>b</sub> / R<sub>s</sub> | Standing (1947), Vasquez & Beggs (1980), Glaso (1980), Al-Marhoun (1988), Petrosky & Farshad (1993), Lasater (1958) |
 | B<sub>o</sub> (saturated) | Standing, Vasquez & Beggs, Glaso, Al-Marhoun, Petrosky & Farshad |
-| c<sub>o</sub> (undersaturated) | Vasquez & Beggs (1980), Petrosky & Farshad (1993), McCain et al. (1988) |
+| c<sub>o</sub> (undersaturated) | Vasquez & Beggs (1980), Petrosky & Farshad (1993) |
 | Dead-oil viscosity | Beggs & Robinson (1975), Beal (1946), Glaso (1980), Ng & Egbogah (1983) |
 | Saturated viscosity | Beggs & Robinson (1975), Chew & Connally (1959) |
 | Undersaturated viscosity | Vasquez & Beggs (1980), Petrosky & Farshad (1993), or constant |
@@ -389,6 +389,21 @@ takes the finalised data back to the clean oil.
 * Checks: level (&lt; 5 wt % pass, 5&ndash;10 warn, &gt; 10 fail), straightness
   of the clean trend (R&sup2;), and agreement of the two methods.
 
+### EOS study (optional)
+
+`js/eosmodel.js`, on the cubic of `js/eos.js` (Peng&ndash;Robinson 1978 or
+SRK): characterisation of a composition with a plus fraction (Whitson gamma or
+Pedersen split to C80, Katz&ndash;Firoozabadi / Soreide SCN properties,
+Kesler&ndash;Lee or Riazi&ndash;Daubert critical properties, lumping to 6&ndash;12
+components, Chueh&ndash;Prausnitz interactions, P&eacute;neloux volume shift, LBC
+viscosity); simulated saturation pressure, CCE, DL, separator test and CVD;
+staged Levenberg&ndash;Marquardt regression (C1&ndash;heavy interaction; heavy Tc,
+&omega;, volume shift; heavy Vc); Whitson&ndash;Torp black-oil tables (PVTO with
+PVTG or PVDG) and E300 / tNavigator / GEM decks. Three synthetic fluids carry
+laboratory data simulated from a known, perturbed characterisation, so the
+regression has a truth to recover. Correlations remain the basis of the other
+tabs.
+
 ### Samples tab
 
 With laboratory data in use, the **Samples** tab shows the accepted PVT
@@ -525,6 +540,7 @@ pvt/
   js/contamination.js   oil-based mud contamination: skimming, subtraction, clean-oil correction
   js/recovery.js        recovery screening: expansion, Muskat, Buckley-Leverett, p/z, API
   js/compare.js         the Samples tab: comparable records of the accepted PVT reports
+  js/eosmodel.js        the EOS study: characterisation, simulated tests, regression, EOS black-oil, decks
   js/reports.js         oil PVT reports: CSV import, QC checks, separator correction
   js/gas-reports.js     dry and wet gas PVT reports: import, QC, finalised z and viscosity
   js/project.js         project files: save and reopen a session
@@ -537,7 +553,7 @@ pvt/
   tests/run-tests.js    regression tests
 ```
 
-`correlations.js`, `pvt-model.js`, `tuning.js`, `samples.js`, `eos.js`, `contamination.js`, `recovery.js`, `compare.js`, `reports.js`, `gas-reports.js`, `project.js`, `export.js` and `report-pdf.js` are UMD modules: the same
+`correlations.js`, `pvt-model.js`, `tuning.js`, `samples.js`, `eos.js`, `contamination.js`, `recovery.js`, `compare.js`, `eosmodel.js`, `reports.js`, `gas-reports.js`, `project.js`, `export.js` and `report-pdf.js` are UMD modules: the same
 files that the page loads can be `require()`d from Node, so the library is
 usable in a scripted workflow.
 
@@ -564,7 +580,7 @@ console.log(Exp.cmg(tuned, 'field'));
 node pvt/tests/run-tests.js
 ```
 
-336 checks covering reference values for each correlation, the physical
+360 checks covering reference values for each correlation, the physical
 invariants (R<sub>s</sub>(P<sub>b</sub>) = R<sub>sb</sub>, B<sub>o</sub> peaking
 at P<sub>b</sub>, viscosity minimum at P<sub>b</sub>, monotonic B<sub>g</sub>),
 cross-agreement between the z-factor fits, deck structure and unit conversions
@@ -631,7 +647,6 @@ Standing (1947); Beal (1946); Carr, Kobayashi & Burrows (1954); Lasater (1958);
 Chew & Connally (1959); Dempsey (1965); Lee, Gonzalez & Eakin (1966); Wichert &
 Aziz (1972); Gold, McCain & Jennings (1989); McCain (1990); Hall & Yarborough (1973); Beggs & Brill (1973); Dranchuk &
 Abou-Kassem (1975); Beggs & Robinson (1975); Glaso (1980); Vasquez & Beggs
-(1980); Ng & Egbogah (1983); Sutton (1985); Al-Marhoun (1988); McCain, Rollins &
-Villena-Lanzi (1988); Osif (1988); McCain (1991); Petrosky & Farshad (1993).
+(1980); Ng & Egbogah (1983); Sutton (1985); Al-Marhoun (1988); Osif (1988); McCain (1991); Petrosky & Farshad (1993).
 Mud contamination: Katz & Firoozabadi (1978); MacMillan, Ginley & Dembicki
 (1997); Gozalpour et al. (2002).

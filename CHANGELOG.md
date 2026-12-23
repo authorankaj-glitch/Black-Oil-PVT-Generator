@@ -6,6 +6,86 @@ Version numbers follow [semantic versioning](https://semver.org): a minor
 version adds functionality without breaking saved cases, project files or
 decks; a major version would change them.
 
+## 2.0.0 &mdash; 2026-12-23 &middot; EOS study, 3D phase diagram and help
+
+A new, optional **EOS study** tab builds a tuned cubic equation of state from
+a composition and, from it, black-oil tables and compositional decks. The
+black-oil correlations stay the basis of the other tabs; the EOS is for users
+who want it, and the route to volatile oils and gas condensates.
+
+**New**
+- **Fluid and composition**: the best accepted PVT report with a composition
+  by default (best QC, most tests), or one of three **synthetic fluids** (black
+  oil, volatile oil, gas condensate) carrying synthetic laboratory data. The
+  composition can be edited or pasted: lights, single carbon numbers and a
+  plus fraction with its MW and SG.
+- **Characterisation**: Peng&ndash;Robinson (1978) or SRK; plus fraction split
+  to C80 by Whitson gamma or Pedersen exponential; Katz&ndash;Firoozabadi and
+  Soreide SCN properties; Kesler&ndash;Lee or Riazi&ndash;Daubert critical
+  properties; lumping to 6&ndash;12 components; Chueh&ndash;Prausnitz
+  interaction coefficients; P&eacute;neloux volume shift
+  (heavy fractions matched to their specific gravity at 60 &deg;F); LBC viscosity. Component and interaction tables, and the heavy end by
+  carbon number.
+- **Simulated laboratory tests** against the data: saturation pressure, CCE,
+  differential liberation, separator test, CVD with liquid dropout, and
+  viscosity; a fit table by test and the phase envelope with the reservoir
+  point.
+- **Guided regression**, staged: C1&ndash;heavy interaction on the saturation
+  pressure, then heavy Tc, Pc, &omega; and volume shift on the volumetrics, then
+  heavy Vc on the viscosity; bounded, with any parameter at a bound flagged.
+  On the synthetic fluids it recovers the known characterisation: average
+  error from 9&ndash;17 % to under 1 % (about 0.2 % with Peng&ndash;Robinson, the
+  scatter added to the data). Real laboratory data will not fit this closely.
+- **Black-oil tables from the EOS** (Whitson &amp; Torp): Rs, Bo, &mu;o and Rv,
+  Bg, &mu;g through the separator train, charted against the correlation case,
+  and exported as ECLIPSE PVTO with PVTG (wet gas, the dry-gas line from the
+  separator gas) or PVDG.
+- **Compositional decks**: ECLIPSE E300, tNavigator (E300 keywords) and CMG
+  GEM component data.
+- The study is saved with the project.
+- New module `js/eosmodel.js`; `js/eos.js` gains SRK beside Peng&ndash;Robinson
+  (Peng&ndash;Robinson results unchanged).
+- **3D phase diagram** on the EOS study tab, calculated point by point with the
+  study's equation of state: three choices of axes, rotation, flat preset views,
+  the depletion path and a what-if temperature.
+- **Information icons** beside case inputs, headline results, charts and tools.
+  Each pop-up says what the item is, where it comes from and what to watch,
+  and links to the matching topic. The **Help** button hides or shows them.
+- The **Method** tab is now **How it works**: contents and search, collapsible
+  topics, a quick start for each laboratory-data route, two diagrams, a table
+  of published correlation ranges and a glossary.
+- **View results** button on phones and narrow windows.
+
+**Removed**
+- **McCain et al. (1988)** is no longer offered for undersaturated compressibility:
+  it gave values several times higher than the other correlations above Pb. Saved
+  cases that used it open with Vasquez & Beggs and show a warning.
+- The solution-GOR range listed for **Petrosky & Farshad** is removed because the
+  figure could not be confirmed, so Rsb no longer raises a warning for it.
+
+**Fixed**
+- The headline results no longer leave an empty cell.
+- Phase-envelope labels no longer cross the isotherm, and labels under the cursor
+  callout are hidden instead of being cut in half.
+- The export format name is no longer cut off.
+- The legend colour of dashed reference curves matches the line.
+- The phase envelope no longer marks a critical point when none lies in the
+  range calculated.
+
+**Not yet** (next steps of the EOS plan): the EOS black-oil tables as the
+basis of the other tabs; a carbon-number composition section on each PVT
+report with separator recombination; the EOS section of the PDF report;
+compositional gradient with depth; Twu critical properties. Swelling and
+multiple-contact tests are left for later.
+
+- A **View in 3D** link under the phase picture, and shaded group headings in
+  the How it works contents.
+
+**Tests**: 377 checks: pure-component vapour pressures, split
+honouring the plus fraction, lumping, flash fugacity equality and material
+balance, DL/CVD behaviour, regression recovering the synthetic truth,
+Whitson&ndash;Torp consistency and deck structure.
+
 ## 1.8.0 &mdash; 2026-11-22 &middot; Recovery screening and mud contamination
 
 ### Recovery screening

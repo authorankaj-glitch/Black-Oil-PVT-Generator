@@ -46,7 +46,7 @@
       petroskyFarshad: 'Petrosky & Farshad (1993)', lasater: 'Lasater (1958)',
       beggsRobinson: 'Beggs & Robinson (1975)', beal: 'Beal (1946)',
       ngEgbogah: 'Ng & Egbogah (1983)', chewConnally: 'Chew & Connally (1959)',
-      mccain: 'McCain et al. (1988)', dak: 'Dranchuk & Abou-Kassem (1975)',
+      dak: 'Dranchuk & Abou-Kassem (1975)',
       hallYarborough: 'Hall & Yarborough (1973)', beggsBrill: 'Beggs & Brill (1973)',
       sutton: 'Sutton (1985)', wichertAziz: 'Wichert & Aziz (1972)',
       carr: 'Carr, Kobayashi & Burrows (1954)',

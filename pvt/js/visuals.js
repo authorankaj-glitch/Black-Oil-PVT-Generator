@@ -440,6 +440,8 @@
     var region = d(env.bubble) + ' ' + d(env.dew, false) + ' Z';
     svg.appendChild(el('path', { class: 'phase-fill' + (gas ? ' gas' : ''), d: region }));
 
+    var self = this;
+    this.qualityLabels = [];
     env.quality.forEach(function (q, i) {
       svg.appendChild(el('path', { class: 'quality-line', d: d(q.points) }));
       /* label near the critical end, where the fan is widest; the small
@@ -447,7 +449,7 @@
       if (gas) return;
       var f = 0.26 + 0.05 * i;
       var at = q.points[Math.round((q.points.length - 1) * f)];
-      text(svg, sx(at.t) + 4, sy(at.p) + 10, 'quality-label halo-text', (q.q * 100).toFixed(0) + '%');
+      self.qualityLabels.push(text(svg, sx(at.t) + 4, sy(at.p) + 10, 'quality-label halo-text', (q.q * 100).toFixed(0) + '%'));
     });
 
     svg.appendChild(el('path', { class: 'bubble-line', d: d(env.bubble) }));
@@ -456,12 +458,19 @@
     /* critical point - label away from the right edge */
     svg.appendChild(el('circle', { class: 'critical-dot', cx: sx(env.tc), cy: sy(env.pc), r: 5 }));
     var cRight = sx(env.tc) > PW * 0.66;
-    text(svg, sx(env.tc) + (cRight ? -9 : 9), sy(env.pc) - 8, 'phase-annot halo-text',
+    var critLabel = text(svg, sx(env.tc) + (cRight ? -9 : 9), sy(env.pc) - 8, 'phase-annot halo-text',
       'Critical point', cRight ? 'end' : 'start');
 
     /* region labels, placed inside the region they name */
-    text(svg, PM.left + 10, PM.top + 22, 'region-label halo-text', 'Single-phase liquid');
-    text(svg, PM.left + 10, PM.top + 36, 'region-sublabel halo-text', gas ? 'condensed liquid' : 'undersaturated oil');
+    var xIso = sx(env.tres);
+    /* if the isotherm would run through this label, end it just left of the line */
+    var clash = xIso > PM.left + 4 && xIso < PM.left + 130;
+    var fits = clash && xIso - 8 - PM.left >= 108;
+    var lx = fits ? xIso - 8 : (clash ? xIso + 8 : PM.left + 10);
+    var anchor = fits ? 'end' : 'start';
+    var drop = clash && !fits ? 18 : 0;   /* clear of the reservoir-temperature label */
+    text(svg, lx, PM.top + 22 + drop, 'region-label halo-text', 'Single-phase liquid', anchor);
+    text(svg, lx, PM.top + 36 + drop, 'region-sublabel halo-text', gas ? 'condensed liquid' : 'undersaturated oil', anchor);
 
     /* the two-phase label sits low and right of the fan, where the isotherm
        callout never reaches */
@@ -476,10 +485,10 @@
       /* a small envelope: label it from just above its crest */
       midX = sx(env.tc + 0.35 * (env.tct - env.tc)); midY = sy(env.pcb) - 22;
     }
-    text(svg, midX, midY, 'region-label halo-text', 'Two-phase', 'middle');
-    text(svg, midX, midY + 14, 'region-sublabel halo-text', gas ? 'gas + liquid' : 'oil + free gas', 'middle');
+    this.hideable = [critLabel,
+      text(svg, midX, midY, 'region-label halo-text', 'Two-phase', 'middle'),
+      text(svg, midX, midY + 14, 'region-sublabel halo-text', gas ? 'gas + liquid' : 'oil + free gas', 'middle')];
 
-    var xIso = sx(env.tres);
     if (gas) {
       /* the gas region: above and right of the envelope, left of the
          isotherm so the cursor callout (drawn right of it) never covers it */
@@ -633,6 +642,12 @@
       this.callBg.setAttribute('y', yTop - 13);
       this.callBg.setAttribute('width', w + 12);
       this.callBg.setAttribute('height', 32);
+      /* hide any label the callout would cut in half */
+      (this.qualityLabels || []).concat(this.hideable || []).forEach(function (t) {
+        var q = t.getBBox();
+        var hit = q.x < left - 6 + w + 12 && q.x + q.width > left - 6 && q.y < yTop + 19 && q.y + q.height > yTop - 13;
+        t.style.display = hit ? 'none' : '';
+      });
     } catch (e) { /* getBBox is unavailable before layout - the text still shows */ }
   };
 
