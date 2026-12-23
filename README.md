@@ -127,6 +127,13 @@ require('fs').writeFileSync('report.pdf', Rep.build(m, { project: 'Field X', uni
 
 ## What's new
 
+**2.0.0** &mdash; an optional **EOS study** tab (characterise a composition,
+simulate CCE, DL, separator and CVD tests, run a guided regression, get
+black-oil tables and ECLIPSE E300, tNavigator and CMG GEM decks) with a
+**3D phase diagram**; **information icons** beside inputs, results and charts;
+**How it works** rebuilt with contents, search, a quick start and a glossary;
+layout fixes. The McCain undersaturated compressibility option is removed.
+
 **1.8.0 (2026-11-22)** &mdash; a **Recovery** tab: screening recovery factors from
 the PVT model (expansion, Muskat solution-gas drive, Buckley&ndash;Leverett water
 drive, gas p/z and trapped gas, API cross-check) with default rock properties
@@ -173,7 +180,7 @@ in a report.
 node pvt/tests/run-tests.js
 ```
 
-336 checks: reference values for every correlation, the physical invariants a
+360 checks: reference values for every correlation, the physical invariants a
 simulator depends on, cross-agreement between the z-factor fits, deck structure
 and unit conversions for each export format, a sweep of 849 fluid/correlation
 combinations, and the gas-reservoir model (recombination, separator-basis

@@ -151,13 +151,6 @@
       return 1.705e-7 * Math.pow(Math.max(s.rsb, 1e-9), 0.69357) *
         Math.pow(s.gammaG, 0.1885) * Math.pow(s.api, 0.3272) *
         Math.pow(s.tempF, 0.6729) * Math.pow(p, -0.5906);
-    },
-    /* McCain, W.D., Rollins, J.B. & Villena-Lanzi, A.J. (1988) */
-    mccain: function (p, s) {
-      var ln = -7.573 - 1.450 * Math.log(p) - 0.383 * Math.log(Math.max(s.pb, 1)) +
-        1.402 * Math.log(s.tempF + TZERO) + 0.256 * Math.log(s.api) +
-        0.449 * Math.log(Math.max(s.rsb, 1e-9));
-      return Math.exp(ln);
     }
   };
 
@@ -476,13 +469,12 @@
     vasquezBeggs:    { api: [15.3, 59.5], tempF: [75, 294],  rsb: [0, 2199],   pb: [15, 6055],   gammaG: [0.51, 1.35] },
     glaso:           { api: [22.3, 48.1], tempF: [80, 280],  rsb: [90, 2637],  pb: [165, 7142],  gammaG: [0.65, 1.28] },
     alMarhoun:       { api: [19.4, 44.6], tempF: [74, 240],  rsb: [26, 1602],  pb: [130, 3573],  gammaG: [0.75, 1.37] },
-    petroskyFarshad: { api: [16.3, 45.0], tempF: [114, 288], rsb: [21, 1885],  pb: [1574, 6523], gammaG: [0.58, 0.85] },
+    petroskyFarshad: { api: [16.3, 45.0], tempF: [114, 288], pb: [1574, 6523], gammaG: [0.58, 0.85] },
     lasater:         { api: [17.9, 51.1], tempF: [82, 272],  rsb: [3, 2905],   pb: [48, 5780],   gammaG: [0.574, 1.223] },
     beggsRobinson:   { api: [16, 58],     tempF: [70, 295],  rsb: [20, 2070] },
     beal:            { api: [10.1, 52.5], tempF: [98, 250] },
     ngEgbogah:       { api: [5, 58],      tempF: [59, 176] },
-    chewConnally:    { rsb: [51, 3544],   tempF: [72, 292] },
-    mccain:          { api: [18, 52],     tempF: [78, 330],  rsb: [15, 1947],  pb: [500, 5300] }
+    chewConnally:    { rsb: [51, 3544],   tempF: [72, 292] }
   };
 
   return {

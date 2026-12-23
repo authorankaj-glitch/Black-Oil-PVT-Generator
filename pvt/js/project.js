@@ -23,6 +23,8 @@
  *               files saved before reports existed open with none
  *     recovery: { oil, gas }  rock inputs of the Recovery tab (null = default);
  *               files saved before 1.8.0 open with all defaults
+ *     eos:      { source, text, opts, tune, params, fit }  the EOS study
+ *               (optional; files saved before 2.0.0 have none)
  *   }
  *
  * Reading a file checks its kind and version and fills anything missing
@@ -69,7 +71,8 @@
       lab: state.lab || null,
       samples: state.samples || { list: [], fieldTune: false },
       reports: state.reports && Array.isArray(state.reports.list) ? state.reports : { list: [], pick: null },
-      recovery: recoveryOf(state.recovery)
+      recovery: recoveryOf(state.recovery),
+      eos: eosOf(state.eos)
     };
   }
 
@@ -85,6 +88,15 @@
       });
     });
     return out;
+  }
+
+  /* The EOS study: its source, edited composition, settings and tuning. */
+  function eosOf(e) {
+    if (!isObj(e)) return null;
+    var o = { source: typeof e.source === 'string' ? e.source.slice(0, 80) : '', text: typeof e.text === 'string' ? e.text.slice(0, 20000) : '',
+              opts: isObj(e.opts) ? e.opts : {}, tune: isObj(e.tune) ? e.tune : null, params: Array.isArray(e.params) ? e.params.filter(function (k) { return typeof k === 'string'; }) : null,
+              fit: isObj(e.fit) ? e.fit : null };
+    return o;
   }
 
   /* Read a project file. Throws an Error that says what is wrong. */
@@ -119,7 +131,8 @@
       units: pick(o.units, ['field', 'metric'], 'field'),
       labMode: pick(o.labMode, ['none', 'one', 'several'], 'none'),
       inputs: inputs, lab: lab, samples: samples, reports: reports,
-      recovery: recoveryOf(o.recovery)
+      recovery: recoveryOf(o.recovery),
+      eos: eosOf(o.eos)
     };
   }
 

@@ -23,6 +23,8 @@ var RE = require('../js/report-pdf.js');
 var MU = require('../js/contamination.js');
 var RC = require('../js/recovery.js');
 var CP = require('../js/compare.js');
+var EM = require('../js/eosmodel.js');
+var EOS = require('../js/eos.js');
 
 var pass = 0, fail = 0;
 function ok(name, cond, detail) {
@@ -1063,6 +1065,90 @@ section('27. Samples tab: comparing PVT reports');
      CP.trend([{ x: 1, y: 1 }, { x: 2, y: 2 }]) === null);
 })();
 
+section('28. EOS study: characterisation, simulated tests, regression, black-oil tables, decks');
+(function () {
+  /* the cubic: pure-component vapour pressures at 100 degF (GPSA: propane 188.6, n-butane 51.7 psia) */
+  function vp(c, eos) {
+    var L = EOS.LIB[c], mix = { comps: [{ c: c, m: L[0], tc: L[1], pc: L[2], w: L[3] }], n: 1, kij: [[0]], z: [1], eos: eos }, lo = 1, hi = 1000;
+    for (var i = 0; i < 80; i++) { var pp = (lo + hi) / 2; if (EOS.lnPhi(mix, [1], 559.67, pp, 'L').lnphi[0] > EOS.lnPhi(mix, [1], 559.67, pp, 'V').lnphi[0]) lo = pp; else hi = pp; }
+    return lo;
+  }
+  near('PR78: propane vapour pressure at 100 degF', vp('C3', 'PR78'), 188.6, 0.02);
+  near('SRK: n-butane vapour pressure at 100 degF', vp('nC4', 'SRK'), 51.7, 0.02);
+  near('regularised incomplete gamma: P(1, x) = 1 - exp(-x)', EM.gammaP(1, 0.7), 1 - Math.exp(-0.7), 1e-10);
+  ['whitson', 'pedersen'].forEach(function (how) {
+    var sp = EM.splitPlus(20, 8.8, 452, { split: how, alpha: 1 }), zt = 0, zm = 0;
+    sp.forEach(function (q) { zt += q.z; zm += q.z * q.m; });
+    ok('plus-fraction split (' + how + ') honours the plus mole fraction and MW', Math.abs(zt - 8.8) < 1e-6 && Math.abs(zm / zt - 452) < 0.5, zt + ' ' + zm / zt);
+  });
+  var bo = EM.synthetic('blackOil');
+  [6, 8, 12].forEach(function (n) {
+    var mm = EM.characterize(bo, { nComp: n }), zs = mm.eff.reduce(function (a, q) { return a + q.z; }, 0);
+    ok('lumping to ' + n + ' components keeps the composition (sum 1) and the C7+ mass', mm.eff.length === n && Math.abs(zs - 1) < 1e-12 &&
+       mm.kijEff.every(function (r, i) { return r.every(function (v, j) { return v === mm.kijEff[j][i]; }); }));
+  });
+  var m = EM.characterize(bo, {});
+  ok('a composition without a plus fraction is refused with a reason', !!EM.characterize({ tempF: 200, rows: [{ c: 'C1', z: 50 }, { c: 'C7', z: 50 }] }).errors);
+  /* flash: equal fugacities and a closed material balance */
+  var fl = EOS.flash(m.mix, 200, 1500), dev = 0, mb = 0;
+  var lf = EOS.lnPhi(m.mix, fl.x, 659.67, 1500, 'L'), vf = EOS.lnPhi(m.mix, fl.y, 659.67, 1500, 'V');
+  for (var i = 0; i < m.mix.n; i++) {
+    dev = Math.max(dev, Math.abs(Math.log(fl.x[i]) + lf.lnphi[i] - Math.log(fl.y[i]) - vf.lnphi[i]));
+    mb = Math.max(mb, Math.abs((1 - fl.beta) * fl.x[i] + fl.beta * fl.y[i] - m.mix.z[i]));
+  }
+  ok('two-phase flash: equal fugacities and a closed material balance', dev < 1e-5 && mb < 1e-9, dev + ' ' + mb);
+  var sim = EM.simulate(m), d = sim.dl.rows;
+  ok('differential liberation: Rsd and Bod fall with pressure; Rsd at Pb is all the gas liberated', d.every(function (r, k) { return !k || r.rsd <= d[k - 1].rsd + 1e-9 && r.bod <= d[k - 1].bod + 1e-9; }) &&
+     d[0].rsd > d[d.length - 1].rsd && sim.kind === 'bubble');
+  ok('separator test: a black-oil GOR, Bo and API', sim.sep.gor > 300 && sim.sep.gor < 1500 && sim.sep.bo > 1.1 && sim.sep.bo < 2 && sim.sep.api > 20 && sim.sep.api < 50);
+  var cnd = EM.characterize(EM.synthetic('condensate'), {}), sc = EM.simulate(cnd);
+  ok('gas condensate: a dew point, CVD liquid dropout that rises then falls, gas produced growing', sc.kind === 'dew' && sc.cvd.rows.length > 4 &&
+     sc.cvd.rows.every(function (r, k) { return r.dropout >= 0 && (!k || r.gp > sc.cvd.rows[k - 1].gp); }) &&
+     Math.max.apply(null, sc.cvd.rows.map(function (r) { return r.dropout; })) > sc.cvd.rows[0].dropout && sc.sep.cgr > 20 && sc.sep.cgr < 300);
+  ok('LBC viscosity: oil thicker than gas, both in a physical range', d[0].muo > 0.1 && d[0].muo < 5 && d[1].mug > 0.008 && d[1].mug < 0.05);
+  /* regression recovers the synthetic truth */
+  EM.SYNTHETIC.forEach(function (k) {
+    var f = EM.synthetic(k), r = EM.regress(EM.characterize(f, {}), f.lab, {});
+    ok('regression (' + k + '): error from ' + (100 * r.before.aare).toFixed(1) + ' % to under 1 %, saturation pressure within 0.5 %, nothing at a bound',
+       r.after.aare < 0.01 && r.before.aare > 0.05 && Math.abs(r.after.groups['Saturation pressure']) < 0.005 && !r.atBound.length, (100 * r.after.aare).toFixed(2));
+  });
+  /* Whitson-Torp black-oil tables and decks */
+  var t = EM.regress(m, bo.lab, {}).model, b = EM.blackOil(t), sat = b.rows.filter(function (r) { return Math.abs(r.p - b.psat) < 1e-6; })[0];
+  var sp0 = EM.separate(t, t.mix.z, bo.sep.stages);
+  near('EOS black-oil: Rs at the bubble point is the separator GOR of the reservoir oil', sat.rs, sp0.gasScf / sp0.stoBbl, 1e-9);
+  var und = b.rows.filter(function (r) { return !r.saturated; });
+  ok('EOS black-oil: Bo falls above the bubble point, Rs and Bo fall below it', und.every(function (r) { return r.bo < sat.bo; }) &&
+     b.rows.filter(function (r) { return r.saturated && r.p < b.psat; }).every(function (r) { return r.rs < sat.rs && r.bo < sat.bo; }));
+  var deckB = EM.blackOilDeck(b, 'x');
+  ok('black-oil deck: PVTO with an undersaturated branch, and PVTG or PVDG', /\nPVTO\n/.test(deckB) && /(PVTG|PVDG)\n/.test(deckB) && /Ankaj Kumar Sinha/.test(deckB));
+  var gb = EM.blackOil(EM.regress(cnd, EM.synthetic('condensate').lab, {}).model), dg = EM.blackOilDeck(gb, 'g');
+  ok('gas condensate: PVTG with Rv and a dry-gas line from the separator gas', gb.kind === 'dew' && /\nPVTG\n/.test(dg) && /0\.000000/.test(dg) &&
+     gb.rows.some(function (r) { return r.rv > 1e-5; }));
+  var e3 = EM.deck(t, 'e300'), gem = EM.deck(t, 'gem'), n = t.eff.length;
+  ok('E300 deck: EOS, NCOMPS, CNAMES, critical properties, BIC triangle, ZI', /\nNCOMPS\n8 \/\n/.test(e3) && /\nTCRIT/.test(e3) && /\nBIC/.test(e3) && /\nZI\n/.test(e3) &&
+     e3.split('\nCNAMES\n')[1].split('\n/')[0].split('\n').length === n && e3.split('\nBIC')[1].split('\n/')[0].split('\n').length === n);
+  ok('tNavigator deck: the E300 keywords; GEM deck: *NC and *BIN', /tNavigator/.test(EM.deck(t, 'tnav')) && /\*NC 8 8/.test(gem) && /\*BIN/.test(gem) && /\*VSHIFT/.test(gem));
+  /* faults found in the v2.0.0 review */
+  var off = [];
+  ['PR78', 'SRK'].forEach(function (e) {
+    var mm = EM.characterize(bo, { eos: e });
+    mm.mix.comps.filter(function (q) { return q.heavy; }).forEach(function (q) {
+      var v = EOS.lnPhi({ comps: [q], n: 1, kij: [[0]], z: [1], eos: e }, [1], 519.67, 14.696, 'L').v - q.cshift;
+      off.push(Math.abs(q.m / v / 62.366 / q.sg - 1));
+    });
+  });
+  ok('each heavy pseudo-component has its specific gravity at 60 degF, untuned (PR and SRK)', Math.max.apply(null, off) < 0.05, Math.max.apply(null, off));
+  ok('a plus-fraction MW below its first carbon number is refused', !!EM.characterize({ tempF: 200, rows: [{ c: 'C1', z: 90 }, { c: 'C20+', z: 10, mw: 270, sg: 0.9 }] }).errors);
+  ok('no saturation pressure is claimed when the fluid is still two-phase at the limit', EOS.satPressure(m.mix, 200, 1000) === null);
+  var short = EM.compare(sim, { dl: [{ p: sim.psat + 500, rsd: 700, bod: 1.4 }], cce: [{ p: 60, relV: 8 }] });
+  ok('laboratory points outside the simulated range are still compared', short.items.length === 3, short.items.length);
+  var rc = EM.regress(cnd, EM.synthetic('condensate').lab, {});
+  ok('the fit compares the same points before and after', rc.before.items.length === rc.after.items.length);
+  var cb = EM.blackOil(rc.model), cdk = EM.blackOilDeck(cb, 'c');
+  ok('condensate deck: DENSITY, and an undersaturated branch on the richest PVTO record', cb.oilUnder.length > 0 && /\nDENSITY\n/.test(cdk) && /PVTO[\s\S]*\n {16}[\d.]+ /.test(cdk));
+  ok('component names fit 8 characters', t.eff.every(function (q) { return EM.shortName(q).length <= 8; }));
+})();
+
 /* PDF report: a valid file, the sections asked for, both fluids and unit systems */
 (function () {
   section('PDF report');
@@ -1103,6 +1189,59 @@ section('27. Samples tab: comparing PVT reports');
      }) && /PolyForm Noncommercial 1\.0\.0/.test(RE.footerText('Page 1 of 5')) && /Ankaj Kumar Sinha/.test(RE.footerText('Page 100 of 100')));
   ok('report file name follows the project name', RE.filename(oil, { project: 'Field X / North' }) === 'Field_X_North_report.pdf' &&
      RE.filename(oil, {}) === 'PVT_report.pdf');
+})();
+
+/* ---------------- help icons and How it works ---------------- */
+(function () {
+  console.log('\nHelp icons and How it works');
+  var fs = require('fs'), path = require('path');
+  var H = require('../js/help.js');
+  var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  var ids = (html.match(/<details class="g-topic" id="(g-[a-z]+)"/g) || []).map(function (s) { return s.split('id="')[1].slice(0, -1); });
+  var lost = H.ENTRIES.filter(function (e) { return ids.indexOf(e.guide) < 0; });
+  ok('every help pop-up links to a topic that exists', ids.length >= 14 && !lost.length, lost.map(function (e) { return e.guide; }).join(' '));
+  ok('every help pop-up has a title, a place and three filled rows', H.ENTRIES.every(function (e) {
+    return e.title && e.sel && e.rows.length === 3 && e.rows.every(function (r) { return r[0] && r[1]; });
+  }));
+  var labels = H.ENTRIES.map(function (e) { var m = /^label\[for="(\w+)"\]$/.exec(e.sel); return m && m[1]; }).filter(Boolean);
+  ok('every input with help exists on the page', labels.length > 10 && labels.every(function (id) {
+    return html.indexOf('for="' + id + '"') > 0 && html.indexOf('id="' + id + '"') > 0;
+  }));
+  var links = (html.match(/data-g-go="(g-[a-z]+)"/g) || []).map(function (s) { return s.slice(11, -1); });
+  ok('contents list and topics match', links.join() === ids.join());
+  ok('How it works uses no #anchor links (the hash holds shared cases)', html.indexOf('href="#') < 0);
+})();
+
+/* a case saved with the withdrawn McCain co still builds, on Vasquez & Beggs */
+(function () {
+  var base = { api: 35, gammaG: 0.75, rsb: 600, tempF: 180, pMax: 5000 };
+  var old = M.build(Object.assign({}, base, { corr: { co: 'mccain' } }));
+  var vb = M.build(Object.assign({}, base, { corr: { co: 'vasquezBeggs' } }));
+  ok('the withdrawn McCain co is no longer in the library', !C.CO.mccain && !C.RANGES.mccain);
+  ok('a case naming it builds with Vasquez & Beggs', old.oil[old.oil.length - 1].bo === vb.oil[vb.oil.length - 1].bo);
+})();
+
+/* ---------------- 3D phase diagram ---------------- */
+(function () {
+  console.log('\n3D phase diagram');
+  var E = require('../js/eos.js'), EM = require('../js/eosmodel.js'), P3 = require('../js/phase3d.js');
+  var f = EM.synthetic('volatile'), m = EM.characterize(f), env = E.envelope(m.mix, { tMin: 0, pMax: 12000 });
+  var d = P3.compute(m, env, { tRes: f.tempF, pRes: f.pRes, nT: 12 });
+  var all = [];
+  d.cols.forEach(function (c) { c.below.concat(c.two, c.above).forEach(function (q) { all.push(q); }); });
+  ok('every surface point is physical', all.every(function (q) { return q.v > 0 && isFinite(q.v) && q.L >= 0 && q.L <= 1; }));
+  var path = P3.path(d, f.tempF), sat = E.satPressure(m.mix, f.tempF, 12000);
+  ok('the depletion path turns two-phase at the EOS saturation pressure', Math.abs(path.psat - sat.p) < 1e-6 &&
+    path.points.every(function (q) { return q.two ? q.p <= sat.p * 1.002 : q.p >= sat.p * 0.998; }));
+  var units = { t: function (v) { return v; }, p: function (v) { return v; }, tLabel: 'F', pLabel: 'psia', metric: false };
+  ok('all three axis choices draw without invalid numbers', Object.keys(P3.MODES).every(function (k) {
+    var svg = P3.markup(d, { mode: k, yaw: -35, pitch: 24, path: path, showPath: true, showProj: true, units: units });
+    return svg.length > 2000 && !/NaN|Infinity|undefined/.test(svg);
+  }));
+  var g = EM.characterize(EM.synthetic('condensate'));
+  var ge = E.envelope(g.mix, { tMin: 0, pMax: 12000 });
+  ok('no critical point is claimed when none is in range', ge.critFound === false &&
+    P3.compute(g, ge, { tRes: 260, nT: 8 }).crit === null);
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

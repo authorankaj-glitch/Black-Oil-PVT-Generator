@@ -280,7 +280,9 @@
     var muSat = function (rs) { return T.muobMult * C.MU_OB[c.muob](muOd, rs); };
 
     /* --- compressibility and the undersaturated branch ------------------ */
-    var coOf = function (p, sLocal) { return T.coMult * C.CO[c.co](p, sLocal); };
+    /* a case or script may still name a correlation that has been withdrawn */
+    var coCorr = C.CO[c.co] || C.CO.vasquezBeggs;
+    var coOf = function (p, sLocal) { return T.coMult * coCorr(p, sLocal); };
     var coAt = function (p) { return coOf(p, s); };
     var bob = boSat(s.rsb), muob = muSat(s.rsb);
 

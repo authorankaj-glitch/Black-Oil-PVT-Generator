@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PhaseWiz – Black-Oil PVT Generator</title>
 <meta name="description" content="PhaseWiz: interactive PVT correlation generator for oil reservoirs and gas reservoirs (dry gas and wet gas) plus formation water, with simulator-ready export.">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1.8.0">
-<link rel="stylesheet" href="css/app.css?v=1.8.0">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2.0.0">
+<link rel="stylesheet" href="css/app.css?v=2.0.0">
 </head>
 <body>
 <header class="topbar">
@@ -36,6 +36,7 @@
       <button type="button" id="unitField" aria-pressed="true">Field</button>
       <button type="button" id="unitMetric" aria-pressed="false">Metric</button>
     </div>
+    <button type="button" id="helpToggle" class="help-toggle" aria-pressed="true" title="Show or hide the information icons"><span class="ib ib-demo" aria-hidden="true">i</span><span class="help-word">Help</span></button>
     <button type="button" id="themeToggle" class="icon-btn" aria-label="Switch colour theme" title="Switch light / dark theme">
       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
     </button>
@@ -163,7 +164,6 @@
         <select id="cCo">
           <option value="vasquezBeggs" selected>Vasquez &amp; Beggs (1980)</option>
           <option value="petroskyFarshad">Petrosky &amp; Farshad (1993)</option>
-          <option value="mccain">McCain et al. (1988)</option>
         </select></div>
       <div class="field wide"><label for="cMuod">Dead-oil viscosity</label>
         <select id="cMuod">
@@ -220,9 +220,10 @@
       <button type="button" role="tab" id="tab-reports" aria-controls="panel-reports" aria-selected="false" hidden>PVT reports &amp; QC</button>
       <button type="button" role="tab" id="tab-samplecmp" aria-controls="panel-samplecmp" aria-selected="false" hidden>Samples</button>
       <button type="button" role="tab" id="tab-lab" aria-controls="panel-lab" aria-selected="false">Lab data &amp; tuning</button>
+      <button type="button" role="tab" id="tab-eos" aria-controls="panel-eos" aria-selected="false">EOS study</button>
       <button type="button" role="tab" id="tab-recovery" aria-controls="panel-recovery" aria-selected="false">Recovery</button>
       <button type="button" role="tab" id="tab-export" aria-controls="panel-export" aria-selected="false">Export</button>
-      <button type="button" role="tab" id="tab-notes" aria-controls="panel-notes" aria-selected="false">Method</button>
+      <button type="button" role="tab" id="tab-notes" aria-controls="panel-notes" aria-selected="false">How it works</button>
     </div>
 
     <div id="errorBox" hidden></div>
@@ -403,6 +404,14 @@
       </div>
     </section>
 
+    <section id="panel-eos" role="tabpanel" aria-labelledby="tab-eos" hidden>
+      <div class="notice info" role="note"><span class="icon" aria-hidden="true">i</span>
+        <div><strong>Optional study.</strong> The black-oil correlations stay the basis of the other tabs. An EOS study characterises
+          the fluid from its composition, simulates the laboratory tests, tunes the equation of state to them, and gives black-oil
+          tables (including Rv for volatile oils and condensates) and compositional decks for ECLIPSE E300, tNavigator and CMG GEM.</div></div>
+      <div id="eosBody"></div>
+    </section>
+
     <section id="panel-recovery" role="tabpanel" aria-labelledby="tab-recovery" hidden>
       <div class="notice warn rec-banner" role="note"><span class="icon" aria-hidden="true">!</span>
         <div><strong>Screening estimates only.</strong> Recovery here comes from the PVT model and a few rock properties that
@@ -446,7 +455,7 @@
 
       <h3 class="export-head">Simulator decks and data</h3>
       <div class="export-bar">
-        <div class="field"><label for="fmtSel">Format</label>
+        <div class="field fmt-field"><label for="fmtSel">Format</label>
           <select id="fmtSel">
             <option value="eclipse" selected>ECLIPSE / OPM Flow / tNavigator (.INC)</option>
             <option value="cmg" id="optCmg">CMG IMEX (.dat)</option>
@@ -463,15 +472,54 @@
     </section>
 
     <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
-      <div class="panel doc">
-        <div class="about-card">
-          <strong>PhaseWiz &ndash; Black-Oil PVT Generator</strong>
-          <span>Designed and developed by Ankaj Kumar Sinha. &copy; 2026 Ankaj Kumar Sinha, released under the <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/" target="_blank" rel="noopener">PolyForm Noncommercial License 1.0.0</a>: free for personal, research, educational and other noncommercial use; commercial use needs a separate licence from the author. Source: <a href="https://github.com/authorankaj-glitch/Black-Oil-PVT-Generator" target="_blank" rel="noopener">github.com/authorankaj-glitch/Black-Oil-PVT-Generator</a>. Please cite the tool and its author when you use its tables in a report.</span>
-        </div>
-        <h2>What this tool does</h2>
-        <p class="hint">It builds a consistent black-oil PVT model from routine field inputs &mdash; stock-tank oil gravity, separator gas gravity, reservoir temperature and either the solution GOR or the bubble-point pressure &mdash; and writes it out in the formats reservoir simulators read.</p>
-        <h3>Calculation sequence</h3>
-        <ol class="hint" style="padding-left:18px">
+      <div class="guide doc" id="guide">
+        <header class="g-head"><h2>How it works</h2>
+          <p>What the tool calculates, what it assumes, and where those assumptions stop being safe. Open a topic, search for a word, or follow the <span class="ib ib-demo" aria-hidden="true">i</span> links from the other tabs.</p></header>
+        <div class="g-layout">
+          <nav class="g-toc" aria-label="How it works contents">
+            <input type="search" id="g-q" placeholder="Search How it works" aria-label="Search How it works" autocomplete="off">
+            <div class="g-tools"><button type="button" data-g-all="open">Expand all</button><button type="button" data-g-all="close">Collapse all</button></div>
+            <p class="g-count" id="g-count" role="status"></p>
+            <ul><li class="g-tg"><span>Start here</span><ul><li><button type="button" data-g-go="g-about">What this tool does</button></li><li><button type="button" data-g-go="g-start">Quick start</button></li></ul></li><li class="g-tg"><span>Inputs and calculation</span><ul><li><button type="button" data-g-go="g-inputs">Entering inputs</button></li><li><button type="button" data-g-go="g-seq">Calculation sequence</button></li><li><button type="button" data-g-go="g-corr">Which correlation should I use?</button></li><li><button type="button" data-g-go="g-gas">Gas reservoirs</button></li></ul></li><li class="g-tg"><span>Reading the results</span><ul><li><button type="button" data-g-go="g-pictures">Barrel and phase envelope</button></li></ul></li><li class="g-tg"><span>Laboratory data</span><ul><li><button type="button" data-g-go="g-lab">None, one report or several</button></li><li><button type="button" data-g-go="g-qc">PVT reports and QC</button></li><li><button type="button" data-g-go="g-samples">Comparing samples</button></li><li><button type="button" data-g-go="g-tune">Tuning to laboratory data</button></li><li><button type="button" data-g-go="g-eos">EOS study and 3D diagram</button></li></ul></li><li class="g-tg"><span>Recovery and export</span><ul><li><button type="button" data-g-go="g-rec">How recovery is estimated</button></li><li><button type="button" data-g-go="g-export">Export, reports and saving</button></li></ul></li><li class="g-tg"><span>Limits and reference</span><ul><li><button type="button" data-g-go="g-limits">Limitations worth stating in a report</button></li><li><button type="button" data-g-go="g-gloss">Glossary</button></li><li><button type="button" data-g-go="g-refs">References</button></li></ul></li></ul>
+          </nav>
+          <div class="g-main">
+<div class="g-group"><h3 class="g-gh"><span class="step-no">1</span>Start here</h3>
+<details class="g-topic" id="g-about" open><summary><span><strong>What this tool does</strong><small>Inputs in, simulator tables out.</small></span></summary><div class="g-body">
+<p>It builds a consistent black-oil PVT model from routine field inputs &mdash; stock-tank oil gravity, separator gas gravity, reservoir temperature and either the solution GOR or the bubble-point pressure &mdash; and writes it out in the formats reservoir simulators read.</p>
+</div></details>
+<details class="g-topic" id="g-start" open><summary><span><strong>Quick start</strong><small>Three routes, depending on your laboratory data.</small></span></summary><div class="g-body">
+<p>Pick the route that matches the data you have. You can switch at any time under <strong>Laboratory data</strong> in the case inputs.</p>
+<div class="g-routes">
+<div><h4>No laboratory data</h4><ol><li>Choose oil or gas reservoir.</li><li>Enter the fluid inputs, or start from a preset.</li><li>Read the warnings on <strong>Summary</strong>.</li><li>Check <strong>Correlation spread</strong>.</li><li>Export from <strong>Export</strong>.</li></ol></div>
+<div><h4>One PVT report</h4><ol><li>Choose <em>One PVT report</em>.</li><li>Enter and check it in <strong>PVT reports &amp; QC</strong>.</li><li>Send it to tuning.</li><li>Rank the correlations, then tune.</li><li>Export the tuned tables.</li></ol></div>
+<div><h4>Several reports (oil)</h4><ol><li>Choose <em>Several PVT reports</em>.</li><li>Enter and check each report.</li><li>Screen the samples and compare them.</li><li>Fit one set of correlations.</li><li>Apply it to the case and export.</li></ol></div>
+</div>
+<figure class="g-fig"><svg viewBox="0 0 640 74" role="img" aria-label="Workflow: inputs, correlations, optional laboratory tuning, tables, export">
+<g class="g-box"><rect x="2" y="16" width="104" height="42" rx="6"/><rect x="134" y="16" width="104" height="42" rx="6"/><rect class="opt" x="266" y="16" width="112" height="42" rx="6"/><rect x="406" y="16" width="104" height="42" rx="6"/><rect x="538" y="16" width="100" height="42" rx="6"/></g>
+<path class="g-arrow" d="M108 37h22m-6-4 6 4-6 4M240 37h22m-6-4 6 4-6 4M380 37h22m-6-4 6 4-6 4M512 37h22m-6-4 6 4-6 4"/>
+<g text-anchor="middle"><text x="54" y="41">Inputs</text><text x="186" y="41">Correlations</text><text x="322" y="35">Lab tuning</text><text class="t-m" x="322" y="50">optional</text><text x="458" y="41">Tables, charts</text><text x="588" y="41">Export</text></g>
+</svg></figure>
+</div></details>
+</div>
+<div class="g-group"><h3 class="g-gh"><span class="step-no">2</span>Inputs and calculation</h3>
+<details class="g-topic" id="g-inputs"><summary><span><strong>Entering inputs</strong><small>Conventions that avoid the common mistakes.</small></span></summary><div class="g-body">
+<p>Click or tap any <span class="ib ib-demo" aria-hidden="true">i</span> beside an input for what it is, where to find it and its limits. The <strong>i Help</strong> button at the top turns these icons on and off.</p>
+<ul>
+<li><strong>Pressures are absolute</strong> (psia or bara). Add atmospheric pressure to a gauge reading.</li>
+<li><strong>Gas gravity and Rsb</strong> should refer to the same separator train.</li>
+<li><strong>Temperature</strong> is the reservoir temperature at datum; tables are isothermal.</li>
+<li><strong>Warnings</strong> on the Summary tab list inputs outside the published range of the Pb/R<sub>s</sub>, B<sub>o</sub>, dead-oil viscosity and c<sub>o</sub> correlations (oil). Saturated and undersaturated viscosity and the gas correlations are not range-checked.</li>
+</ul>
+</div></details>
+<details class="g-topic" id="g-seq"><summary><span><strong>Calculation sequence</strong><small>Order in which the oil, gas and water properties are built.</small></span></summary><div class="g-body">
+<figure class="g-fig"><svg viewBox="0 0 640 210" role="img" aria-label="Sketch: solution GOR rises to the bubble point then stays flat; oil FVF rises to the bubble point then falls">
+<path class="g-axis" d="M40 20V170H300M360 20V170H620"/>
+<path class="g-split" d="M170 24V170M490 24V170"/>
+<path class="g-oil" d="M42 166Q105 130 170 60H296"/><path class="g-oil" d="M362 148Q430 120 490 52L616 80"/>
+<g text-anchor="middle"><text x="170" y="186">Pb</text><text x="490" y="186">Pb</text><text x="105" y="204" class="t-m">saturated</text><text x="235" y="204" class="t-m">undersaturated</text><text x="425" y="204" class="t-m">saturated</text><text x="555" y="204" class="t-m">undersaturated</text><text x="100" y="34">Rs</text><text x="420" y="34">Bo</text><text x="290" y="186" class="t-m">p</text><text x="610" y="186" class="t-m">p</text></g>
+</svg><figcaption>Sketch, not data: the shape of R<sub>s</sub> and B<sub>o</sub> against pressure for an oil.</figcaption></figure>
+<div class="eq">Below Pb:  R<sub>s</sub>(p) from the P<sub>b</sub> equation, inverted
+Above Pb:  R<sub>s</sub> = R<sub>sb</sub>,   B<sub>o</sub> = B<sub>ob</sub> · exp(&minus;&int; c<sub>o</sub> dp)</div><ol>
           <li>P<sub>b</sub> from R<sub>sb</sub> (or R<sub>sb</sub> back-solved from a measured P<sub>b</sub>).</li>
           <li>R<sub>s</sub>(p) below P<sub>b</sub> by numerical inversion of the same P<sub>b</sub> equation, so R<sub>s</sub>(P<sub>b</sub>) = R<sub>sb</sub> exactly.</li>
           <li>B<sub>o</sub> and &mu;<sub>o</sub> on the saturated branch from R<sub>s</sub>(p).</li>
@@ -480,49 +528,81 @@
           <li>Water: McCain (1991) B<sub>w</sub> and &mu;<sub>w</sub>, Osif (1988) c<sub>w</sub>. Salinity is entered in ppm (mg of NaCl per kg of brine) and converted to the weight percent the correlations use: wt % = ppm / 10 000.</li>
           <li>Each PVTO record carries its own saturation pressure and undersaturated branch, which is what ECLIPSE expects for live oil.</li>
         </ol>
-        <h3>The two cursor-linked pictures</h3>
-        <p class="hint">The barrel and the phase envelope on the Summary tab share one pressure cursor with every chart on the page. Hover a curve, drag the slider, drag the phase diagram, or press Play depletion.</p>
-        <ul class="hint" style="padding-left:18px">
-          <li><strong>Barrel</strong> &mdash; one stock-tank barrel of oil plus its solution gas at the cursor pressure. Liquid volume is B<sub>o</sub>(p); free gas volume is [R<sub>sb</sub> &minus; R<sub>s</sub>(p)]&middot;B<sub>g</sub>(p)/5.614583. Specks in the liquid are dissolved gas (density tracks R<sub>s</sub>/R<sub>sb</sub>); the cap and the rising bubbles are gas that has come out of solution.</li>
-          <li><strong>Phase envelope</strong> &mdash; <em>schematic</em> until a PVT report with a composition is chosen above the diagram (sending a report to the case chooses it). The schematic one passes exactly through the calculated (T<sub>res</sub>, P<sub>b</sub>), with the critical temperature placed by a volatility index from R<sub>sb</sub> and API gravity; use it to read the fluid type and the depletion path, not to quote a cricondentherm.</li>
-          <li><strong>Envelope from a composition</strong> &mdash; Peng&ndash;Robinson (1976/78). C7+ spread over C7&ndash;C50 by an exponential distribution honouring its MW, Soreide specific gravities honouring its SG, Kesler&ndash;Lee critical properties, lumped into three pseudo-components. Michelsen stability on each isotherm finds the two-phase edges; the upper edge is a bubble point where vapour appears first, a dew point where liquid does, which locates the critical point. For an oil the C1&ndash;C7+ interaction coefficient is regressed so the envelope passes through the case bubble point; a gas envelope is untuned. Expect the composition alone to give saturation pressures within 10&ndash;15 %.</li>
-        </ul>
-
-        <h3>Gas reservoirs (dry gas and wet gas)</h3>
-        <p class="hint">Switch <em>Reservoir fluid system</em> to <strong>Gas reservoir</strong>. Every gas property is reported per standard volume of <em>separator</em> gas &mdash; the basis ECLIPSE PVDG and CMG <code>*PVTG</code> use. Both gas types are single-phase in the reservoir at every pressure.</p>
-        <ol class="hint" style="padding-left:18px">
+</div></details>
+<details class="g-topic" id="g-corr"><summary><span><strong>Which correlation should I use?</strong><small>Published range of each oil correlation.</small></span></summary><div class="g-body">
+<p>No correlation is best everywhere. Prefer one developed on a crude like yours, check that your inputs sit inside its range, and rank against laboratory data when you have it.</p>
+<div class="table-wrap" id="g-ranges"></div>
+<p class="g-note">A dash means no range is recorded for that property. Gas z-factor and viscosity correlations are not listed.</p>
+</div></details>
+<details class="g-topic" id="g-gas"><summary><span><strong>Gas reservoirs</strong><small>Dry and wet gas, on the separator-gas basis.</small></span></summary><div class="g-body">
+<p>Switch <em>Reservoir fluid system</em> to <strong>Gas reservoir</strong>. Every gas property is reported per standard volume of <em>separator</em> gas &mdash; the basis ECLIPSE PVDG and CMG <code>*PVTG</code> use. Both gas types are single-phase in the reservoir at every pressure.</p>
+        <ol>
           <li>Reservoir-gas gravity from the separator gas recombined with its condensate (McCain, 1990): &gamma;<sub>w</sub> = (R&gamma;<sub>g</sub> + 4584&gamma;<sub>o</sub>) / (R + 132800&gamma;<sub>o</sub>/M<sub>o</sub>), with R = 10<sup>6</sup>/CGR and M<sub>o</sub> = 5954/(API &minus; 8.811). A dry gas is its own reservoir gas.</li>
           <li>Pseudo-criticals of &gamma;<sub>w</sub> (Sutton, or Standing&rsquo;s dry/wet curve) &rarr; non-hydrocarbon correction &rarr; z, &rho;<sub>g</sub>, c<sub>g</sub>, &mu;<sub>g</sub>.</li>
           <li>B<sub>g</sub> on the separator basis = B<sub>g</sub>(well stream) &times; (1 + V<sub>eq</sub>&middot;CGR/10<sup>6</sup>), V<sub>eq</sub> = 132800&gamma;<sub>o</sub>/M<sub>o</sub> scf/STB; E<sub>g</sub> = 1/B<sub>g</sub>.</li>
           <li>Surface condensate from a wet gas is the gas rate &times; CGR; R<sub>v</sub> stays at the CGR at every reservoir pressure.</li>
           <li>Exports: ECLIPSE PVDG, or CMG <code>*MODEL *GASWATER</code> with <code>*PVTG</code> (dry) and <code>*GASWATER_WITH_CONDENSATE</code> with <code>*PVTG *RV</code> (wet).</li>
         </ol>
-        <p class="hint">In gas mode the <strong>barrel</strong> holds the reservoir gas from 1 Mscf of separator gas, with molecules thinning as it expands. The <strong>phase envelope</strong> has its critical point at the gas pseudo-critical properties and its cricondentherm below the reservoir temperature, and the separator point shows whether liquid forms at the surface.</p>
-
-        <h3>Laboratory data: none, one report or several</h3>
-        <p class="hint">The <em>Laboratory data</em> choice in the case inputs sets the workflow. <em>None</em> uses the published correlations. <em>One PVT report</em> checks the study (sampling conditions, trends, B<sub>o</sub>&ndash;R<sub>s</sub> consistency, points out of line), ranks the correlations against it and tunes them to it. <em>Several PVT reports</em> (oil reservoirs) runs the same checks on every sample, compares the samples with each other &mdash; each one's bias against the correlation by a robust median/MAD z-score, oil gravity, and for bottomhole samples temperature, P<sub>b</sub> and R<sub>sb</sub> against the depth trend of the others (Theil&ndash;Sen line, leave one out) &mdash; and fits one set of multipliers to all the accepted samples together, each at its own R<sub>sb</sub> and temperature.</p>
-        <h3>PVT reports and QC</h3>
-        <p class="hint">The <em>PVT reports &amp; QC</em> tab takes reports as the laboratory issued them, checks each one, applies the corrections and hands the accepted, finalised data to the tuning. A reading is left out by unticking it or by clicking it on any QC chart; a second click brings it back.</p>
-        <ul class="hint" style="padding-left:18px">
+        <p>In gas mode the <strong>barrel</strong> holds the reservoir gas from 1 Mscf of separator gas, with molecules thinning as it expands. The <strong>phase envelope</strong> has its critical point at the gas pseudo-critical properties and its cricondentherm below the reservoir temperature, and the separator point shows whether liquid forms at the surface.</p>
+</div></details>
+</div>
+<div class="g-group"><h3 class="g-gh"><span class="step-no">3</span>Reading the results</h3>
+<details class="g-topic" id="g-pictures"><summary><span><strong>Barrel and phase envelope</strong><small>The two pictures that follow the cursor pressure.</small></span></summary><div class="g-body">
+<p>The barrel and the phase envelope on the Summary tab share one pressure cursor with every chart on the page. Hover a curve, drag the slider, drag the phase diagram, or press Play depletion. <strong>View in 3D</strong> under the phase envelope opens the 3D diagram on the EOS study tab, which has its own choice of fluid.</p>
+        <ul>
+          <li><strong>Barrel</strong> &mdash; one stock-tank barrel of oil plus its solution gas at the cursor pressure. Liquid volume is B<sub>o</sub>(p); free gas volume is [R<sub>sb</sub> &minus; R<sub>s</sub>(p)]&middot;B<sub>g</sub>(p)/5.614583. Specks in the liquid are dissolved gas (density tracks R<sub>s</sub>/R<sub>sb</sub>); the cap and the rising bubbles are gas that has come out of solution.</li>
+          <li><strong>Phase envelope</strong> &mdash; <em>schematic</em> until a PVT report with a composition is chosen above the diagram (sending a report to the case chooses it). The schematic one passes exactly through the calculated (T<sub>res</sub>, P<sub>b</sub>), with the critical temperature placed by a volatility index from R<sub>sb</sub> and API gravity; use it to read the fluid type and the depletion path, not to quote a cricondentherm.</li>
+          <li><strong>Envelope from a composition</strong> &mdash; Peng&ndash;Robinson (1976/78). C7+ spread over C7&ndash;C50 by an exponential distribution honouring its MW, Soreide specific gravities honouring its SG, Kesler&ndash;Lee critical properties, lumped into three pseudo-components. Michelsen stability on each isotherm finds the two-phase edges; the upper edge is a bubble point where vapour appears first, a dew point where liquid does, which locates the critical point. For an oil the C1&ndash;C7+ interaction coefficient is regressed so the envelope passes through the case bubble point; a gas envelope is untuned. Expect the composition alone to give saturation pressures within 10&ndash;15 %.</li>
+        </ul>
+</div></details>
+</div>
+<div class="g-group"><h3 class="g-gh"><span class="step-no">4</span>Laboratory data</h3>
+<details class="g-topic" id="g-lab"><summary><span><strong>None, one report or several</strong><small>What each choice does.</small></span></summary><div class="g-body">
+<p>The <em>Laboratory data</em> choice in the case inputs sets the workflow. <em>None</em> uses the published correlations. <em>One PVT report</em> checks the study (sampling conditions, trends, B<sub>o</sub>&ndash;R<sub>s</sub> consistency, points out of line), ranks the correlations against it and tunes them to it. <em>Several PVT reports</em> (oil reservoirs) runs the same checks on every sample, compares the samples with each other &mdash; each one's bias against the correlation by a robust median/MAD z-score, oil gravity, and for bottomhole samples temperature, P<sub>b</sub> and R<sub>sb</sub> against the depth trend of the others (Theil&ndash;Sen line, leave one out) &mdash; and fits one set of multipliers to all the accepted samples together, each at its own R<sub>sb</sub> and temperature.</p>
+</div></details>
+<details class="g-topic" id="g-qc"><summary><span><strong>PVT reports and QC</strong><small>Checks and corrections on laboratory tests.</small></span></summary><div class="g-body">
+<p>The <em>PVT reports &amp; QC</em> tab takes reports as the laboratory issued them, checks each one, applies the corrections and hands the accepted, finalised data to the tuning. A reading is left out by unticking it or by clicking it on any QC chart; a second click brings it back.</p>
+        <ul>
           <li><strong>Oil</strong> &mdash; bubble points agree (CCE, DL, reported); CCE Y-function linear in p; undersaturated c<sub>o</sub> and &rho; = &rho;<sub>b</sub>/(V/V<sub>sat</sub>); DL trends, stage-by-stage density mass balance and B<sub>t</sub>; separator test against the DL and the bubble-point density; composition total, C7+ Watson K, separator gas gravity, Hoffman plot (hydrocarbons) and the Peng&ndash;Robinson bubble point of the composition; viscosity trends; dB<sub>o</sub>/dp &lt; B<sub>g</sub>dR<sub>s</sub>/dp. DL to separator basis by Amyx et al. or the ratio form; CCE volumes times B<sub>ofb</sub> above P<sub>b</sub>; R<sub>s</sub> of the atmospheric DL stage left out of the tuning.</li>
           <li><strong>Gas (dry and wet)</strong> &mdash; composition total, C7+, separator gas gravity and Hoffman plot; the Peng&ndash;Robinson envelope of the well stream (reservoir temperature above the cricondentherm, separator inside it for a wet gas); well-stream gravity from the composition against McCain&rsquo;s recombination; laboratory against producing CGR; liquid dropout at reservoir temperature (a condensate); measured z against z from the composition (Kay, Kesler&ndash;Lee C7+, Wichert&ndash;Aziz, DAK); p&middot;V/z constant along the CCE; viscosity against Lee&ndash;Gonzalez&ndash;Eakin. The finalised data is z and gas viscosity against pressure, with the fluid description for the case inputs.</li>
           <li><strong>Oil-based mud contamination</strong> &mdash; from the stock-tank oil composition by carbon number (wt %). <em>Skimming</em>: ln x<sub>n</sub> of a clean oil is a straight line in carbon number; the line is fitted outside the filtrate hump and the excess above it is the filtrate. <em>Subtraction</em>: the filtrate composition is removed in the proportion that makes the cleaned C8+ profile straightest. Correction, with v<sub>F</sub> = c&nbsp;&gamma;<sub>o</sub>/&gamma;<sub>F</sub> the filtrate volume fraction of the stock-tank oil: R<sub>s</sub>&prime; = R<sub>s</sub>/(1 &minus; v<sub>F</sub>); B<sub>o</sub>&prime; = (B<sub>o</sub> &minus; v<sub>F</sub>B<sub>F</sub>)/(1 &minus; v<sub>F</sub>); &gamma;<sub>o</sub>&prime; by volume mixing; dead-oil viscosity by Arrhenius blending; the bubble point by a Peng&ndash;Robinson flash of the cleaned composition (C1&ndash;C7+ interaction regressed to the measured P<sub>b</sub>) or by the Standing ratio. Saturated rows are stretched in pressure to the clean P<sub>b</sub>, undersaturated rows shifted. Under 5 wt % passes, 5&ndash;10 wt % warns, above 10 wt % fails.</li>
         </ul>
-        <h3>Comparing samples (Samples tab)</h3>
-        <p>The accepted reports of the fluid system side by side: composition by component (normalised to 100 mol %), stock-tank oil by carbon number where entered, a key-properties table from each report's finalised data, the finalised curves against pressure, Peng&ndash;Robinson phase envelopes from each composition (C1&ndash;C7+ interaction matched to the report's bubble point for oil), and trends with depth. The trend charts draw a least-squares line through the samples shown and name any sample more than two standard deviations off it &mdash; a prompt to check that sample, or a sign of compartments or a compositional gradient, not a verdict.</p>
-        <h3>Tuning to laboratory data</h3>
-        <p class="hint">On the <em>Lab data &amp; tuning</em> tab, measured values regress one multiplier per property, in the order the properties depend on each other. Each fit minimises the AARE of its own property over its own points; the published correlation (multiplier 1) is always a candidate, so tuning never worsens the fit.</p>
-        <ol class="hint" style="padding-left:18px">
+</div></details>
+<details class="g-topic" id="g-samples"><summary><span><strong>Comparing samples</strong><small>Reports side by side.</small></span></summary><div class="g-body">
+<p>The accepted reports of the fluid system side by side: composition by component (normalised to 100 mol %), stock-tank oil by carbon number where entered, a key-properties table from each report's finalised data, the finalised curves against pressure, Peng&ndash;Robinson phase envelopes from each composition (C1&ndash;C7+ interaction matched to the report's bubble point for oil), and trends with depth. The trend charts draw a least-squares line through the samples shown and name any sample more than two standard deviations off it &mdash; a prompt to check that sample, or a sign of compartments or a compositional gradient, not a verdict.</p>
+</div></details>
+<details class="g-topic" id="g-tune"><summary><span><strong>Tuning to laboratory data</strong><small>One multiplier per property.</small></span></summary><div class="g-body">
+<p>On the <em>Lab data &amp; tuning</em> tab, measured values regress one multiplier per property, in the order the properties depend on each other. Each fit minimises the AARE of its own property over its own points; the published correlation (multiplier 1) is always a candidate, so tuning never worsens the fit.</p>
+        <ol>
           <li>R<sub>s</sub>(p): the curve is stretched in pressure, P<sub>b</sub> = P<sub>b,corr</sub> &times; m. A measured P<sub>b</sub> sets m exactly; otherwise m is fitted to the R<sub>s</sub> points.</li>
           <li>Saturated B<sub>o</sub>: B<sub>o</sub> = 1 + m(B<sub>o,corr</sub> &minus; 1).</li>
           <li>Undersaturated B<sub>o</sub>: c<sub>o</sub> is scaled by m.</li>
           <li>Viscosity: a measured dead-oil viscosity scales &mu;<sub>od</sub> exactly and the saturated points then scale &mu;<sub>ob</sub>; without it, the saturated points scale &mu;<sub>od</sub>. Above P<sub>b</sub>, m scales the rise &mu;<sub>o</sub> &minus; &mu;<sub>ob</sub>.</li>
           <li>Gas z: T<sub>pc</sub> and P<sub>pc</sub> are scaled together (coordinate descent), which carries through to B<sub>g</sub>, &rho;<sub>g</sub> and c<sub>g</sub>. Gas viscosity is then scaled by m.</li>
         </ol>
-        <p class="hint">The multipliers and the fit before and after tuning are written into the header of every exported deck.</p>
-
-        <h3>How recovery is estimated (Recovery tab)</h3>
-        <p>Screening recovery factors driven by the PVT model, with a few rock properties that start at typical defaults (Swi 0.20, Sgc 0.05, Sorg 0.15, Sorw 0.25, Sgr 0.25, Corey exponents 2, abandonment at 10&nbsp;% of the initial pressure). Every default can be overridden, every result says which inputs it used and whether each is still a default, and the summary shades the range each default spans. <strong>These are not reserves or resources (SPE-PRMS) and not a simulation forecast</strong>: there is no geology, no well, no rate and no time.</p>
+        <p>The multipliers and the fit before and after tuning are written into the header of every exported deck.</p>
+</div></details>
+<details class="g-topic" id="g-eos"><summary><span><strong>EOS study and the 3D phase diagram</strong><small>Optional: composition to tuned equation of state.</small></span></summary><div class="g-body">
+<p>For a composition with a plus fraction, the EOS study builds a tuned cubic equation of state and, from it, black-oil tables and compositional decks. Correlations stay the basis of the other tabs. Work down its five steps: fluid, characterisation, simulated tests, regression, output.</p>
+<ul>
+<li><strong>Characterisation</strong> &mdash; Peng&ndash;Robinson (1978) or SRK. Plus fraction split to C80 by the Whitson (1983) gamma distribution or the Pedersen (1984) exponential; SCN MW and SG from Katz &amp; Firoozabadi (1978) and Soreide (1989); critical properties by Kesler&ndash;Lee (1976) or Riazi&ndash;Daubert (1980); lumped to 6&ndash;12 components. Interaction coefficients: typical values for N<sub>2</sub>, CO<sub>2</sub>, H<sub>2</sub>S and Chueh&ndash;Prausnitz (1967) for hydrocarbon pairs. Volume shift by P&eacute;neloux (1982): light components by Jhaveri&ndash;Youngren (1988) (Rackett-based for SRK); each heavy fraction is shifted to match its specific gravity at 60&nbsp;&deg;F. Viscosity by Lohrenz&ndash;Bray&ndash;Clark (1964).</li>
+<li><strong>Simulated tests</strong> &mdash; saturation pressure, CCE, differential liberation, separator test, CVD and viscosity, compared with the laboratory data by average relative error.</li>
+<li><strong>Regression</strong> &mdash; staged Levenberg&ndash;Marquardt within bounds: C1&ndash;heavy interaction on the saturation pressure, then heavy Tc, Pc, &omega; and volume shift on the volumetrics, then heavy Vc on the viscosity. Parameters can be held; any that ends at a bound is flagged.</li>
+<li><strong>Black-oil tables</strong> (Whitson &amp; Torp, 1983) &mdash; each equilibrium phase of the depletion is flashed through the separator train, giving Rs, Bo, &mu;o and Rv, Bg, &mu;g. Exported as ECLIPSE PVTO with PVTG or PVDG.</li>
+<li><strong>Compositional decks</strong> &mdash; ECLIPSE E300 (also for tNavigator) and CMG GEM component data. Check the keywords against your simulator version.</li>
+</ul>
+<h4>The 3D phase diagram</h4>
+<p>Each point of the surface is a flash of the study&rsquo;s EOS (tuned, once you have run the regression). Choose the axes: pressure&ndash;temperature&ndash;liquid volume %, or a view with molar volume. Drag to turn it, or use the preset buttons for the flat 2D views. The temperature slider moves the depletion path only; it does not change the case.</p>
+<ul>
+<li>The surface runs over a limited window of temperature and pressure; it is interpolated between calculated points, so read values from the tables and charts, not off the picture.</li>
+<li>Above the critical point there is one fluid. It is coloured as liquid below the critical temperature and gas above it, and the liquid-volume view leaves a slot between the two.</li>
+<li>Very close to the critical point a flash is least reliable, so small ripples there are numerical.</li>
+</ul>
+</div></details>
+</div>
+<div class="g-group"><h3 class="g-gh"><span class="step-no">5</span>Recovery and export</h3>
+<details class="g-topic" id="g-rec"><summary><span><strong>How recovery is estimated</strong><small>Screening methods and when not to use them.</small></span></summary><div class="g-body">
+<p>Screening recovery factors driven by the PVT model, with a few rock properties that start at typical defaults (Swi 0.20, Sgc 0.05, Sorg 0.15, Sorw 0.25, Sgr 0.25, Corey exponents 2, abandonment at 10&nbsp;% of the initial pressure). Every default can be overridden, every result says which inputs it used and whether each is still a default, and the summary shades the range each default spans. <strong>These are not reserves or resources (SPE-PRMS) and not a simulation forecast</strong>: there is no geology, no well, no rate and no time.</p>
         <ul>
           <li><strong>Expansion above the bubble point</strong> &mdash; RF = [(B<sub>o</sub> &minus; B<sub>oi</sub>) + B<sub>oi</sub>(c<sub>w</sub>S<sub>wi</sub> + c<sub>f</sub>)(p<sub>i</sub> &minus; p)/(1 &minus; S<sub>wi</sub>)] / B<sub>o</sub>. Usually a few per cent.</li>
           <li><strong>Solution-gas drive</strong> (Muskat, 1945) &mdash; one tank at uniform pressure from P<sub>b</sub> to abandonment: dS<sub>o</sub>/dp from B<sub>o</sub>, R<sub>s</sub>, B<sub>g</sub>, &mu;<sub>o</sub>/&mu;<sub>g</sub> and Corey k<sub>rg</sub>/k<sub>ro</sub>, integrated by Runge&ndash;Kutta. Gives recovery, producing GOR and gas saturation against pressure. No gas cap, no gravity segregation, no aquifer.</li>
@@ -531,8 +611,20 @@
           <li><strong>API cross-check</strong> (Arps et al., 1967) &mdash; regression of 1960s field data for solution-gas and water-drive recovery; needs porosity and permeability (defaults 0.20 and 100&nbsp;mD) and has wide scatter, so it is shown as indicative only.</li>
           <li><strong>When not to use it</strong> &mdash; a gas cap, strong or partial aquifer support during depletion, gravity drainage, heavy oil under thermal or chemical recovery, near-critical or condensate fluids, and any decision that needs reserves.</li>
         </ul>
-        <h3>Limitations worth stating in a report</h3>
-        <ul class="hint" style="padding-left:18px">
+</div></details>
+<details class="g-topic" id="g-export"><summary><span><strong>Export, reports and saving</strong><small>What each output contains.</small></span></summary><div class="g-body">
+<ul>
+<li><strong>ECLIPSE / OPM Flow / tNavigator</strong> &mdash; oil: DENSITY, PVTO, PVDG, PVTW, ROCK. Gas: DENSITY, PVDG, PVTW, ROCK.</li>
+<li><strong>CMG IMEX</strong> &mdash; black-oil tables for oil; the gas-water keyword set for gas.</li>
+<li><strong>CSV and JSON</strong> &mdash; the property tables, or the whole model.</li>
+<li><strong>PDF report</strong> &mdash; a study report for a reader who will not open the tool.</li>
+<li><strong>Save project</strong> (case inputs) keeps the inputs, laboratory data, PVT reports and samples. <strong>Copy link to case</strong> shares only the inputs and the one-report lab table.</li>
+</ul>
+</div></details>
+</div>
+<div class="g-group"><h3 class="g-gh"><span class="step-no">6</span>Limits and reference</h3>
+<details class="g-topic" id="g-limits"><summary><span><strong>Limitations worth stating in a report</strong><small>Read before using the tables.</small></span></summary><div class="g-body">
+<ul>
           <li>Correlations carry 5&ndash;20% uncertainty on B<sub>o</sub> and R<sub>s</sub>, and more on viscosity. Check the <em>Correlation spread</em> tab before trusting a single number.</li>
           <li>In oil mode the gas table is a dry-gas PVDG with no vaporised oil (R<sub>v</sub>). Retrograde gas condensates are not modelled in either mode: below a dew point the liquid drop-out and R<sub>v</sub>(p) need a CCE/CVD study or a compositional model.</li>
           <li>The gas-mode CMG deck follows the <code>*GASWATER</code> / <code>*GASWATER_WITH_CONDENSATE</code> keyword set; check it on import into Builder, as CMG keyword sets vary between IMEX versions.</li>
@@ -542,12 +634,27 @@
           <li>The mud-contamination correction assumes one homologous filtrate cut and ideal mixing. Ester and olefin muds, or a crude whose carbon-number profile is naturally curved, weaken it; above about 10 wt % of the stock-tank oil a cleaner sample is the better answer.</li>
           <li>The report QC flags inconsistencies; it does not decide. A report that fails can still be accepted &mdash; say why in the study.</li>
         </ul>
-        <h3>References</h3>
-        <p class="hint">Standing (1947); Lasater (1958); Chew &amp; Connally (1959); Beal (1946); Carr, Kobayashi &amp; Burrows (1954); Lee, Gonzalez &amp; Eakin (1966); Wichert &amp; Aziz (1972); Gold, McCain &amp; Jennings (1989); McCain (1990); Hall &amp; Yarborough (1973); Beggs &amp; Brill (1973); Dranchuk &amp; Abou-Kassem (1975); Beggs &amp; Robinson (1975); Glaso (1980); Vasquez &amp; Beggs (1980); Ng &amp; Egbogah (1983); Sutton (1985); Al-Marhoun (1988); McCain et al. (1988, 1991); Osif (1988); Petrosky &amp; Farshad (1993). Report QC and the equation of state: Hoffman, Crump &amp; Hocott (1953); Amyx, Bass &amp; Whiting (1960); Peng &amp; Robinson (1976); Kesler &amp; Lee (1976); Standing (1977); Michelsen (1982); Katz (1983); Whitson (1983); Soreide (1989). Mud contamination: Katz &amp; Firoozabadi (1978); MacMillan, Ginley &amp; Dembicki (1997); Gozalpour et al. (2002). Recovery: Buckley &amp; Leverett (1942); Muskat (1945); Welge (1952); Craft &amp; Hawkins (1959); Havlena &amp; Odeh (1963); Arps et al. (1967); Dake (1978).</p>
+</div></details>
+<details class="g-topic" id="g-gloss"><summary><span><strong>Glossary</strong><small>Symbols and laboratory terms.</small></span></summary><div class="g-body">
+<dl class="g-gloss"><dt>AARE</dt><dd>Average absolute relative error between a correlation and the measurements.</dd><dt>B<sub>o</sub>, B<sub>g</sub>, B<sub>w</sub></dt><dd>Formation volume factors: reservoir volume per surface volume of oil, gas or water.</dd><dt>CCE</dt><dd>Constant composition expansion: the laboratory test that gives the bubble point.</dd><dt>CGR</dt><dd>Condensate-gas ratio.</dd><dt>c<sub>o</sub>, c<sub>g</sub></dt><dd>Oil and gas compressibility.</dd><dt>CVD</dt><dd>Constant volume depletion: the depletion test for gas condensates.</dd><dt>DL</dt><dd>Differential liberation: gas removed in steps below the bubble point.</dd><dt>E<sub>g</sub></dt><dd>Gas expansion factor, 1/B<sub>g</sub>.</dd><dt>P<sub>b</sub></dt><dd>Bubble-point pressure.</dd><dt>R<sub>s</sub>, R<sub>sb</sub></dt><dd>Solution gas-oil ratio, and its value at the bubble point.</dd><dt>R<sub>v</sub></dt><dd>Condensate vaporised in the gas.</dd><dt>T<sub>pc</sub>, P<sub>pc</sub></dt><dd>Pseudo-critical temperature and pressure of a gas mixture.</dd><dt>z</dt><dd>Gas deviation (compressibility) factor.</dd></dl>
+</div></details>
+<details class="g-topic" id="g-refs"><summary><span><strong>References</strong><small>Published sources.</small></span></summary><div class="g-body">
+<p>Standing (1947); Lasater (1958); Chew &amp; Connally (1959); Beal (1946); Carr, Kobayashi &amp; Burrows (1954); Lee, Gonzalez &amp; Eakin (1966); Wichert &amp; Aziz (1972); Gold, McCain &amp; Jennings (1989); McCain (1990); Hall &amp; Yarborough (1973); Beggs &amp; Brill (1973); Dranchuk &amp; Abou-Kassem (1975); Beggs &amp; Robinson (1975); Glaso (1980); Vasquez &amp; Beggs (1980); Ng &amp; Egbogah (1983); Sutton (1985); Al-Marhoun (1988); McCain (1991); Osif (1988); Petrosky &amp; Farshad (1993). Report QC and the equation of state: Hoffman, Crump &amp; Hocott (1953); Amyx, Bass &amp; Whiting (1960); Peng &amp; Robinson (1976); Kesler &amp; Lee (1976); Standing (1977); Michelsen (1982); Katz (1983); Whitson (1983); Soreide (1989). Mud contamination: Katz &amp; Firoozabadi (1978); MacMillan, Ginley &amp; Dembicki (1997); Gozalpour et al. (2002). EOS: Peng &amp; Robinson (1976, 1978); Soave (1972); Lohrenz, Bray &amp; Clark (1964); Chueh &amp; Prausnitz (1967); Katz &amp; Firoozabadi (1978); Peneloux et al. (1982); Whitson (1983); Whitson &amp; Torp (1983); Pedersen et al. (1984); Jhaveri &amp; Youngren (1988). Recovery: Buckley &amp; Leverett (1942); Muskat (1945); Welge (1952); Craft &amp; Hawkins (1959); Havlena &amp; Odeh (1963); Arps et al. (1967); Dake (1978).</p>
+</div></details>
+</div>
+            <p class="g-top"><button type="button" data-g-top>&uarr; Back to top</button></p>
+            <div class="about-card">
+          <strong>PhaseWiz &ndash; Black-Oil PVT Generator</strong>
+          <span>Designed and developed by Ankaj Kumar Sinha. &copy; 2026 Ankaj Kumar Sinha, released under the <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/" target="_blank" rel="noopener">PolyForm Noncommercial License 1.0.0</a>: free for personal, research, educational and other noncommercial use; commercial use needs a separate licence from the author. Source: <a href="https://github.com/authorankaj-glitch/Black-Oil-PVT-Generator" target="_blank" rel="noopener">github.com/authorankaj-glitch/Black-Oil-PVT-Generator</a>. Please cite the tool and its author when you use its tables in a report.</span>
+        </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 </div>
+
+<button type="button" id="viewResults" class="view-results" hidden>View results &darr;</button>
 
 <dialog id="labModeDialog" class="mode-dialog" aria-labelledby="labModeTitle">
   <h2 id="labModeTitle">Will you tune the correlations to laboratory data?</h2>
@@ -563,27 +670,31 @@
 <footer class="foot">
   <div class="foot-inner">
     <span>Correlation-based PVT is an estimate, not a measurement. Replace these tables with laboratory data before booking reserves or running a full-field history match.</span>
-    <span class="foot-meta"><strong class="foot-copy">&copy; 2026 Ankaj Kumar Sinha</strong> &middot; PolyForm Noncommercial 1.0.0 &middot; runs entirely in your browser &middot; <a href="https://github.com/authorankaj-glitch/Black-Oil-PVT-Generator/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What's new in this version">v1.8.0 &ndash; what&rsquo;s new</a></span>
+    <span class="foot-meta"><strong class="foot-copy">&copy; 2026 Ankaj Kumar Sinha</strong> &middot; PolyForm Noncommercial 1.0.0 &middot; runs entirely in your browser &middot; <a href="https://github.com/authorankaj-glitch/Black-Oil-PVT-Generator/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What's new in this version">v2.0.0 &ndash; what&rsquo;s new</a></span>
   </div>
 </footer>
 
 <!-- ?v= is the release number: bump it with the footer version so browsers fetch the new files -->
-<script src="js/correlations.js?v=1.8.0"></script>
-<script src="js/pvt-model.js?v=1.8.0"></script>
-<script src="js/tuning.js?v=1.8.0"></script>
-<script src="js/samples.js?v=1.8.0"></script>
-<script src="js/eos.js?v=1.8.0"></script>
-<script src="js/contamination.js?v=1.8.0"></script>
-<script src="js/recovery.js?v=1.8.0"></script>
-<script src="js/compare.js?v=1.8.0"></script>
-<script src="js/reports.js?v=1.8.0"></script>
-<script src="js/gas-reports.js?v=1.8.0"></script>
-<script src="js/project.js?v=1.8.0"></script>
-<script src="js/export.js?v=1.8.0"></script>
-<script src="js/report-pdf.js?v=1.8.0"></script>
-<script src="js/charts.js?v=1.8.0"></script>
-<script src="js/fluid-state.js?v=1.8.0"></script>
-<script src="js/visuals.js?v=1.8.0"></script>
-<script src="js/app.js?v=1.8.0"></script>
+<script src="js/correlations.js?v=2.0.0"></script>
+<script src="js/pvt-model.js?v=2.0.0"></script>
+<script src="js/tuning.js?v=2.0.0"></script>
+<script src="js/samples.js?v=2.0.0"></script>
+<script src="js/eos.js?v=2.0.0"></script>
+<script src="js/contamination.js?v=2.0.0"></script>
+<script src="js/recovery.js?v=2.0.0"></script>
+<script src="js/compare.js?v=2.0.0"></script>
+<script src="js/eosmodel.js?v=2.0.0"></script>
+<script src="js/phase3d.js?v=2.0.0"></script>
+<script src="js/reports.js?v=2.0.0"></script>
+<script src="js/gas-reports.js?v=2.0.0"></script>
+<script src="js/project.js?v=2.0.0"></script>
+<script src="js/export.js?v=2.0.0"></script>
+<script src="js/report-pdf.js?v=2.0.0"></script>
+<script src="js/charts.js?v=2.0.0"></script>
+<script src="js/fluid-state.js?v=2.0.0"></script>
+<script src="js/visuals.js?v=2.0.0"></script>
+<script src="js/app.js?v=2.0.0"></script>
+<script src="js/help.js?v=2.0.0"></script>
+<script src="js/guide.js?v=2.0.0"></script>
 </body>
 </html>
